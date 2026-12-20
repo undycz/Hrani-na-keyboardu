@@ -320,27 +320,57 @@
     el.meterBar.style.width = toPct(rms) + '%';
     el.meterThr.style.left = toPct(thr) + '%';
   });
-  el.micBtn.addEventListener('click', async () => {
-    if (detector.running) {
-      detector.stop();
-      el.micBtn.textContent = '🎤 Zapnout mikrofon';
-      el.micBtn.classList.remove('mic-on');
-      return;
-    }
+  function micUi(on) {
+    el.micBtn.textContent = on ? '🎤 Mikrofon zapnutý' : '🎤 Zapnout mikrofon';
+    el.micBtn.classList.toggle('mic-on', on);
+  }
+  async function startMic(quiet) {
+    if (detector.running) return true;
     try {
       await detector.start(getAudio());
-      el.micBtn.textContent = '🎤 Mikrofon zapnutý';
-      el.micBtn.classList.add('mic-on');
+      micUi(true);
+      settings.micOn = true; store.set('settings', settings);
       updateLyric();
-      if (!settings.calibrated) calibrate();
+      if (!settings.calibrated && !quiet) calibrate();
+      return true;
     } catch (err) {
+      if (quiet) return false;
       showMessage(`<h2>🎤</h2><p>Mikrofon se nepodařilo zapnout.<br><small>${escapeHtml(err.message || String(err))}</small></p>
         <p><small>Povol přístup k mikrofonu v prohlížeči (ikonka vlevo od adresy).<br>
         Ve webové verzi na claude.ai mikrofon nefunguje – hraj prstem na klaviatuře na obrazovce,<br>
         nebo otevři soubor index.html stažený do počítače.</small></p>
         <button class="big-btn" data-close>OK</button>`);
+      return false;
     }
+  }
+  el.micBtn.addEventListener('click', async () => {
+    if (detector.running) {
+      detector.stop();
+      micUi(false);
+      settings.micOn = false; store.set('settings', settings);   // vypnuto ručně – příště se samo nezapne
+      return;
+    }
+    startMic(false);
   });
+
+  // Mikrofon se zapne sám, pokud byl minule zapnutý a prohlížeč má přístup povolený natrvalo.
+  // (Zvuk smí prohlížeč spustit až po prvním dotyku, proto se to případně dokončí při něm.)
+  async function autoMic() {
+    if (!settings.micOn || detector.running) return;
+    try {
+      if (navigator.permissions) {
+        const st = await navigator.permissions.query({ name: 'microphone' });
+        if (st.state !== 'granted') return;
+      }
+    } catch (e) { /* prohlížeč stav nezná – zkusíme to při prvním dotyku */ return; }
+    startMic(true);
+  }
+  let triedTapMic = false;
+  autoMic();
+  window.addEventListener('pointerdown', () => {
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    if (settings.micOn && !detector.running && !triedTapMic) { triedTapMic = true; startMic(true); }
+  }, true);
 
   // ---------------------------------------------------------------- herní stav
   const game = {

@@ -123,7 +123,8 @@
     showFingers: $('showFingers'), voicePraise: $('voicePraise'), recordBtn: $('recordBtn'),
     clearRecBtn: $('clearRecBtn'), recCount: $('recCount'), calibBtn: $('calibBtn'), parts: $('parts'),
     album: $('album'), albumBtn: $('albumBtn'), albumBackBtn: $('albumBackBtn'), albumGrid: $('albumGrid'),
-    albumCount: $('albumCount'), streak: $('streak')
+    albumCount: $('albumCount'), streak: $('streak'),
+    earGuessBtn: $('earGuessBtn'), earEchoBtn: $('earEchoBtn'), replayBtn: $('replayBtn')
   };
 
   // ---------------------------------------------------------------- nastavení
@@ -349,6 +350,7 @@
   };
 
   function openSong(song) {
+    game.ear = null;
     game.free = false;
     game.song = song;
     el.songTitle.textContent = song.nazev;
@@ -388,6 +390,7 @@
   }
 
   function openFreePlay() {
+    game.ear = null;
     game.free = true;
     game.song = null;
     game.notes = [];
@@ -419,6 +422,8 @@
     el.listenBtn.style.display = game.free ? 'none' : '';
     el.playBtn.style.display = game.free ? 'none' : '';
     el.restartBtn.style.display = game.free ? 'none' : '';
+    el.replayBtn.style.display = game.ear ? '' : 'none';
+    setPool([]);
     updateLyric();
   }
 
@@ -459,6 +464,7 @@
 
   // ---------------------------------------------------------------- vyhodnocení zahraného tónu
   function onPlayedNote(midi) {
+    if (game.ear) { earNote(midi); return; }
     if (game.free) { freePlayFx(midi); return; }
     if (!game.playing || game.demo || game.cur >= game.notes.length) return;
     const target = game.notes[game.cur];
@@ -510,6 +516,7 @@
   // ---------------------------------------------------------------- text písničky
   function setLyricHint(t) { el.lyric.innerHTML = `<span style="font-size:.7em;opacity:.9">${escapeHtml(t)}</span>`; }
   function updateLyric() {
+    if (game.ear) return;
     if (game.free || !game.notes.length) return;
     if (!game.playing && game.cur === 0 && !game.demo) {
       const hh = handHint();
@@ -989,7 +996,8 @@
     if (name === 'game') requestAnimationFrame(resizeCanvases);
   }
   function goMenu() {
-    game.playing = false; game.demo = false;
+    game.playing = false; game.demo = false; game.ear = null; ear.target = [];
+    setPool([]);
     setTarget(null);
     renderMenu();
     switchScreen('menu');
@@ -1059,6 +1067,116 @@
   el.albumBtn.addEventListener('click', () => { renderAlbum(); switchScreen('album'); });
   el.albumBackBtn.addEventListener('click', goMenu);
 
+  // ---------------------------------------------------------------- hry na sluch
+  // Poznej tón: aplikace zahraje tón, dítě najde klávesu. Zopakuj po mně: krátká melodie, dítě ji zopakuje.
+  const EAR_POOL = [60, 62, 64, 65, 67, 69, 71, 72];   // C D E F G A H C
+  const ear = { kind: null, level: 3, target: [], pos: 0, busy: false, streak: 0 };
+
+  function setPool(list) {
+    Object.values(keyEls).forEach(k => k.classList.remove('pool'));
+    list.forEach(m => keyEls[m] && keyEls[m].classList.add('pool'));
+  }
+  function earMatch(a, b) { return settings.ignoreOctave ? pc(a) === pc(b) : a === b; }
+  function earSay(t) { el.lyric.innerHTML = `<span style="font-size:.75em">${escapeHtml(t)}</span>`; }
+
+  function openEar(kind) {
+    game.free = true; game.song = null; game.notes = [];
+    game.ear = kind;
+    ear.kind = kind;
+    ear.level = store.get('ear_' + kind, kind === 'guess' ? 3 : 2);
+    el.songTitle.textContent = kind === 'guess' ? '🎧 Poznej tón' : '🦜 Zopakuj po mně';
+    switchScreen('game');
+    resetGame();
+    el.replayBtn.style.display = '';
+    setTimeout(newEarRound, 600);
+  }
+
+  function newEarRound() {
+    if (!game.ear) return;
+    if (ear.kind === 'guess') {
+      const pool = EAR_POOL.slice(0, Math.min(EAR_POOL.length, ear.level));
+      setPool(pool);
+      let m;
+      do { m = pool[Math.floor(Math.random() * pool.length)]; } while (pool.length > 1 && m === ear.target[0]);
+      ear.target = [m];
+      earSay(`Jaký tón slyšíš? 👂 (hledej mezi ${pool.length} klávesami se žlutým kroužkem)`);
+    } else {
+      const len = ear.level;
+      const pool = EAR_POOL.slice(0, 5);   // C až G – pět prstů
+      setPool(pool);
+      const seq = [pool[Math.floor(Math.random() * pool.length)]];
+      while (seq.length < len) {
+        // malé kroky, aby se melodie dala zapamatovat
+        const last = pool.indexOf(seq[seq.length - 1]);
+        const next = Math.max(0, Math.min(pool.length - 1, last + [-2, -1, 1, 2, 0][Math.floor(Math.random() * 5)]));
+        seq.push(pool[next]);
+      }
+      ear.target = seq;
+      earSay(`Poslouchej ${len} ${len < 5 ? 'tóny' : 'tónů'} a pak je zahraj po mně 🦜`);
+    }
+    ear.pos = 0;
+    playEarTarget();
+  }
+
+  function playEarTarget() {
+    if (!game.ear || !ear.target.length) return;
+    ear.busy = true;
+    const step = 650;
+    ear.target.forEach((m, i) => setTimeout(() => {
+      if (!game.ear) return;
+      playTone(m, 0.5);
+      if (ear.kind === 'echo') flashKey(m, 'playing', 450);
+    }, i * step));
+    const total = ear.target.length * step + 250;
+    suppressMicUntil = performance.now() + total;
+    setTimeout(() => {
+      ear.busy = false;
+      if (game.ear === 'echo') earSay('Teď ty! 🎹');
+    }, total);
+  }
+
+  function earNote(midi) {
+    if (ear.busy || !ear.target.length) return;
+    const shown = foldIntoRange(midi);
+    const want = ear.target[ear.pos];
+    if (earMatch(midi, want)) {
+      ear.pos++;
+      flashKey(shown, 'correct', 300);
+      if (ear.pos < ear.target.length) return;
+      // celé správně
+      ear.streak++;
+      game.combo++;
+      const pts = 10 * ear.target.length + Math.min(game.combo - 1, 10);
+      game.score += pts;
+      updateScore(true);
+      const c = keyCenter(shown);
+      if (c) burst(c.x, c.y - 10, colorOf(shown), '+' + pts);
+      if (game.combo % 5 === 0) praise();
+      if (ear.streak >= 3) {
+        ear.streak = 0;
+        const max = ear.kind === 'guess' ? EAR_POOL.length : 8;
+        if (ear.level < max) {
+          ear.level++;
+          store.set('ear_' + ear.kind, ear.level);
+          earSay(ear.kind === 'guess' ? '🎉 Výborně! Přidávám další klávesu.' : '🎉 Výborně! Teď o jeden tón víc.');
+        } else earSay('🎉 Výborně!');
+      } else earSay(['Správně! ⭐', 'Super! ⭐', 'Paráda! ⭐'][Math.floor(Math.random() * 3)]);
+      ear.target = [];
+      markPlayedToday();
+      setTimeout(newEarRound, 1300);
+    } else {
+      game.combo = 0; ear.streak = 0;
+      updateScore();
+      flashKey(shown, 'wrong');
+      ear.pos = 0;
+      earSay(ear.kind === 'guess' ? 'Skoro! Poslouchej ještě jednou 👂' : 'Skoro! Poslouchej ještě jednou a zkus to znovu 👂');
+      setTimeout(playEarTarget, 700);
+    }
+  }
+  el.replayBtn.addEventListener('click', () => { ear.pos = 0; playEarTarget(); });
+  el.earGuessBtn.addEventListener('click', () => { getAudio(); openEar('guess'); });
+  el.earEchoBtn.addEventListener('click', () => { getAudio(); openEar('echo'); });
+
   // ---------------------------------------------------------------- celá obrazovka a instalace
   // Prohlížeč nedovolí zapnout celou obrazovku sám od sebe – zapne se při prvním dotyku.
   const fsEl = document.documentElement;
@@ -1093,7 +1211,7 @@
 
   renderMenu();
   requestAnimationFrame(tick);
+  window.__kb = { game, parseNote, onPlayedNote, detector, ear };
 
   // pro testování z konzole
-  window.__kb = { game, parseNote, onPlayedNote, detector };
 })();

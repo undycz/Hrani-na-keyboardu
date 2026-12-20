@@ -30,6 +30,18 @@ otevři ⚙ a posuň **Citlivost mikrofonu** (zelený proužek má při hraní p
 - **Hlasová pochvala**: v ⚙ „🎙 Nahrát pochvalu“ (až 5 nahrávek, přehrávají se náhodně každých 8 správných tónů a na konci).
   Bez nahrávky použije český hlas prohlížeče, pokud ho zařízení má.
 
+- **Hry na sluch** (v menu):
+  - 🎧 **Poznej tón** – aplikace zahraje tón, dítě najde klávesu. Začíná se třemi klávesami (C D E), po 3 správných se přidá další.
+  - 🦜 **Zopakuj po mně** – aplikace zahraje krátkou melodii (od 2 tónů), dítě ji zopakuje. Po 3 úspěších o tón delší.
+
+## Písničky
+Prší prší, Skákal pes, Pec nám spadla, Když jsem husy pásala (lehké) · Kočka leze dírou, Ovčáci čtveráci,
+Já do lesa nepojedu, Holka modrooká, Travička zelená, Běžela ovečka (střední) · Rolničky, Kdyby byl Bavorov,
+Óda na radost (těžší). Lidové písně a Beethoven/Jingle Bells jsou volná díla.
+
+## Licence
+Kód je pod licencí MIT (viz soubor LICENSE).
+
 ## Celá obrazovka a instalace na tablet
 Prohlížeč nedovolí webu zapnout celou obrazovku sám, aplikace ji proto zapne při prvním dotyku
 (nebo tlačítkem ⛶). Nejlepší je přidat si ji na plochu – pak se spouští rovnou přes celou obrazovku

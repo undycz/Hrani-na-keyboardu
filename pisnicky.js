@@ -43,9 +43,9 @@ window.PISNICKY = [
       { "ton": "C4", "delka": 1, "text": "ťuk" },
       { "ton": "C4", "delka": 2, "text": "ťuk," },
       { "ton": "C4", "delka": 1, "text": "ťu-" },
-      { "ton": "C4", "delka": 1, "text": "ku-" },
+      { "ton": "C4", "delka": 1, "text": "ku" },
       { "ton": "C4", "delka": 1, "text": "ťu-" },
-      { "ton": "C4", "delka": 1, "text": "ku-" },
+      { "ton": "C4", "delka": 1, "text": "ku" },
       { "ton": "C4", "delka": 4, "text": "ťuk!" }
     ]
   },

@@ -16,6 +16,9 @@ otevři ⚙ a posuň **Citlivost mikrofonu** (zelený proužek má při hraní p
 - Padající noty; **Čekej na správný tón** (v ⚙, zapnuto) = písnička počká, dokud dítě netrefí klávesu.
   Po vypnutí běží písnička v tempu a hodnotí se trefa do rytmu.
 - Klávesa, kterou má zahrát = pulzuje ve své barvě + 👇. Právě znějící klávesa = světle modrá.
+- **Režim 🎵 Hraje v rytmu** (tlačítko vedle ▶ Hrát): písnička nečeká, hraje metronom a hlídá, jestli
+  klávesa zazněla včas a je držená celou dobu noty – nota „zajíždí“ do klávesy, zelená = držíš správně,
+  oranžová = pustila jsi moc brzo. Za správné držení jsou body navíc.
 - Za správný tón hvězdičky a body, série (×3 🔥) přidává bonus, na konci 1–3 hvězdy a rekord.
 - **👂 Poslechnout** přehraje melodii, **Volné hraní** = jen klaviatura a hvězdičky.
 - „Nezáleží na oktávě" (zapnuto) – počítá se tón bez ohledu na to, ve které oktávě se hraje.

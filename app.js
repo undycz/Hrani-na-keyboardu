@@ -124,15 +124,16 @@
     clearRecBtn: $('clearRecBtn'), recCount: $('recCount'), calibBtn: $('calibBtn'), parts: $('parts'),
     album: $('album'), albumBtn: $('albumBtn'), albumBackBtn: $('albumBackBtn'), albumGrid: $('albumGrid'),
     albumCount: $('albumCount'), streak: $('streak'),
-    earGuessBtn: $('earGuessBtn'), earEchoBtn: $('earEchoBtn'), replayBtn: $('replayBtn')
+    earGuessBtn: $('earGuessBtn'), modeBtn: $('modeBtn'), metronome: $('metronome'), earEchoBtn: $('earEchoBtn'), replayBtn: $('replayBtn')
   };
 
   // ---------------------------------------------------------------- nastavení
-  const settings = Object.assign({ wait: true, ignoreOctave: true, keySound: true, tempo: 70, sens: 55, showFingers: true, voicePraise: true, calibrated: false }, store.get('settings', {}));
+  const settings = Object.assign({ wait: true, ignoreOctave: true, keySound: true, tempo: 70, sens: 55, showFingers: true, voicePraise: true, calibrated: false, metronome: true }, store.get('settings', {}));
   el.waitMode.checked = settings.wait;
   el.ignoreOctave.checked = settings.ignoreOctave;
   el.keySound.checked = settings.keySound;
   el.showFingers.checked = settings.showFingers;
+  el.metronome.checked = settings.metronome;
   el.voicePraise.checked = settings.voicePraise;
   el.tempoSlider.value = settings.tempo;
   el.tempoVal.textContent = settings.tempo + ' %';
@@ -142,6 +143,8 @@
     settings.ignoreOctave = el.ignoreOctave.checked;
     settings.keySound = el.keySound.checked;
     settings.showFingers = el.showFingers.checked;
+    settings.metronome = el.metronome.checked;
+    updateModeBtn();
     settings.voicePraise = el.voicePraise.checked;
     const oldT = targetKey; targetKey = null; setTarget(oldT);
     settings.tempo = +el.tempoSlider.value;
@@ -273,12 +276,15 @@
 
   // ---------------------------------------------------------------- ovládání klaviatury myší / dotykem / klávesnicí
   let suppressMicUntil = 0;
+  const heldKeys = new Set();   // klávesy držené myší / prstem / klávesnicí
   function virtualPress(midi) {
+    heldKeys.add(midi);
     if (settings.keySound) { playTone(midi); suppressMicUntil = performance.now() + 450; }
     keyEls[midi].classList.add('playing');
     onPlayedNote(midi);
   }
   function virtualRelease(midi) {
+    heldKeys.delete(midi);
     if (keyEls[midi] && midi !== micShownKey) keyEls[midi].classList.remove('playing');
   }
   el.keyboard.addEventListener('pointerdown', e => {
@@ -431,6 +437,8 @@
   }
 
   function resetGame() {
+    clearHoldKeys();
+    lastTickBeat = null;
     if (game.song) {
       let notes = prepareSong(game.song);
       if (game.part >= 0 && game.parts[game.part]) {
@@ -518,6 +526,83 @@
         flashKey(shown, 'wrong');
       }
     }
+  }
+
+  // ---------------------------------------------------------------- režim „hrát v rytmu“
+  function updateModeBtn() {
+    el.modeBtn.textContent = settings.wait ? '⏸ Čeká na tón' : '🎵 Hraje v rytmu';
+    el.modeBtn.classList.toggle('rhythm', !settings.wait);
+    el.modeBtn.title = settings.wait ? 'Písnička počká, než zahraješ správnou klávesu. Klikni pro hraní v rytmu.'
+      : 'Písnička běží v rytmu a hlídá, jestli klávesu držíš správně dlouho. Klikni pro čekání na tón.';
+  }
+  el.modeBtn.addEventListener('click', () => {
+    el.waitMode.checked = !el.waitMode.checked;
+    saveSettings();
+    if (!game.free) resetGame();
+  });
+
+  function isHeld(n) {
+    const list = [...heldKeys];
+    if (detector.running && detector.stableMidi !== null) list.push(detector.stableMidi);
+    return list.some(m => settings.ignoreOctave ? pc(m) === pc(n.midi) : m === n.midi);
+  }
+
+  /** v rytmu: sleduje, jestli je klávesa držená po celou délku noty */
+  function trackHolds(prevBeat) {
+    const activeKeys = new Set();
+    for (const n of game.notes) {
+      const end = n.start + n.dur;
+      if (end <= prevBeat || n.start > game.beat) continue;
+      const a = Math.max(prevBeat, n.start), b = Math.min(game.beat, end);
+      if (b > a) {
+        const ok = isHeld(n);
+        n.segs = n.segs || [];
+        const last = n.segs[n.segs.length - 1];
+        if (last && last[2] === ok && Math.abs(last[1] - a) < 1e-6) last[1] = b; else n.segs.push([a, b, ok]);
+        n.heldDur = (n.heldDur || 0) + (ok ? b - a : 0);
+        if (game.beat < end) activeKeys.add(foldIntoRange(n.midi) + (ok ? 1000 : 0));
+      }
+      if (game.beat >= end && prevBeat < end) holdDone(n);
+    }
+    // obarvení kláves: zelená = držíš, oranžová = drž!
+    Object.entries(keyEls).forEach(([m, k]) => {
+      m = +m;
+      k.classList.toggle('hold-ok', activeKeys.has(m + 1000));
+      k.classList.toggle('hold-bad', activeKeys.has(m) && !activeKeys.has(m + 1000));
+    });
+  }
+  function holdDone(n) {
+    const ratio = Math.min(1, (n.heldDur || 0) / n.dur);
+    n.holdRatio = ratio;
+    if (n.state !== 'hit') return;
+    const bonus = Math.round(ratio * 5);
+    game.score += bonus;
+    updateScore(bonus > 0);
+    const c = keyCenter(foldIntoRange(n.midi));
+    if (!c) return;
+    const txt = ratio >= 0.85 ? '✋ výborně držíš' : ratio >= 0.5 ? '✋ drž déle' : '✋ drž klávesu!';
+    particles.push({ x: c.x, y: c.y - 60, vx: 0, vy: -50, life: 1, decay: 0.8, text: txt,
+      color: ratio >= 0.85 ? '#6ef08a' : ratio >= 0.5 ? '#ffd84d' : '#ff9f1a' });
+  }
+  function clearHoldKeys() {
+    Object.values(keyEls).forEach(k => k.classList.remove('hold-ok', 'hold-bad'));
+  }
+
+  // metronom: krátké „ťuk“ (šum bez výšky, aby ho mikrofon nepovažoval za tón)
+  let lastTickBeat = null;
+  function metronomeTick(accent) {
+    const ctx = getAudio();
+    const len = Math.floor(ctx.sampleRate * 0.03);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'highpass'; f.frequency.value = 3000;
+    const g = ctx.createGain(); g.gain.value = accent ? 0.5 : 0.3;
+    src.connect(f); f.connect(g); g.connect(ctx.destination);
+    src.start();
   }
 
   function registerHit(note, quality) {
@@ -609,7 +694,14 @@
         game.beat += adv;
       }
     } else {
+      const prevBeat = game.beat;
       game.beat += adv;
+      if (settings.metronome) {
+        const tb = Math.floor(game.beat);
+        if (lastTickBeat !== null && tb > lastTickBeat && game.beat < songEnd) metronomeTick(tb % 4 === 0);
+        lastTickBeat = tb;
+      }
+      trackHolds(prevBeat);
       while (game.cur < notes.length && game.beat > notes[game.cur].start + HIT_WINDOW) {
         notes[game.cur].state = 'miss';
         game.combo = 0;
@@ -892,8 +984,14 @@
 
     for (let i = 0; i < game.notes.length; i++) {
       const n = game.notes[i];
-      const yBottom = hitY - (n.start - game.beat) * ppb;
-      const h = n.dur * ppb - 4;
+      let yBottom = hitY - (n.start - game.beat) * ppb;
+      let h = n.dur * ppb - 4;
+      // v rytmu: znějící nota „zajíždí“ do klávesy, dokud ji držíš
+      const active = !settings.wait && !game.demo && game.beat >= n.start && game.beat < n.start + n.dur;
+      if (active) {
+        h = Math.max(6, (n.start + n.dur - game.beat) * ppb - 4);
+        yBottom = hitY;
+      }
       const yTop = yBottom - h;
       if (yTop > H || yBottom < 0) continue;
       const m = foldIntoRange(n.midi);
@@ -905,15 +1003,27 @@
       fctx.globalAlpha = 1;
       if (n.state === 'hit') fctx.globalAlpha = 0.25;
       if (n.state === 'miss') { fill = '#777'; fctx.globalAlpha = 0.6; }
-      const isCur = i === game.cur && !game.demo;
-      if (isCur) { fctx.shadowColor = fill; fctx.shadowBlur = 25; }
+      const isCur = (i === game.cur && !game.demo) || active;
+      if (active) fctx.globalAlpha = 1;
+      if (isCur) { fctx.shadowColor = active ? (isHeld(n) ? '#2ecc71' : '#ff9f1a') : fill; fctx.shadowBlur = 25; }
       roundRect(fctx, x, yTop, w, h, 12);
       fctx.fillStyle = fill;
       fctx.fill();
       fctx.shadowBlur = 0;
       fctx.lineWidth = isCur ? 4 : 2;
-      fctx.strokeStyle = isCur ? '#fff' : '#0005';
+      fctx.strokeStyle = active ? (isHeld(n) ? '#2ecc71' : '#ff9f1a') : isCur ? '#fff' : '#0005';
       fctx.stroke();
+      if (active && n.segs) {
+        // ukazatel držení: zelená = drželo se, oranžová = nedrželo
+        const bh = 8, by = hitY - bh - 2;
+        fctx.globalAlpha = 1;
+        fctx.fillStyle = '#0008';
+        fctx.fillRect(x, by, w, bh);
+        for (const [a, b, ok] of n.segs) {
+          fctx.fillStyle = ok ? '#2ecc71' : '#ff9f1a';
+          fctx.fillRect(x + (a - n.start) / n.dur * w, by, (b - a) / n.dur * w, bh);
+        }
+      }
       // jméno tónu
       const fs = Math.min(w * 0.55, 34);
       if (h > fs * 0.9) {
@@ -1239,6 +1349,7 @@
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
+  updateModeBtn();
   renderMenu();
   requestAnimationFrame(tick);
   window.__kb = { game, parseNote, onPlayedNote, detector, ear };

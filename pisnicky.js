@@ -13,7 +13,7 @@
     nazev       – jméno, které se ukáže dítěti
     poznamka    – libovolná poznámka (nepovinné)
     zdroj       – odkud melodie pochází (nepovinné)
-    obtiznost   – 1 (nejlehčí) až 3 (nejtěžší)
+    obtiznost   – 0 (úplný začátek), 1 (lehké) až 3 (těžší)
     tempo       – rychlost v dobách za minutu (60 = pomalu, 100 = svižně)
     noty        – seznam not, každá nota je:
                     "ton"   – tón a oktáva: C4, D4, E4, F4, G4, A4, H4, C5 ... C6
@@ -29,6 +29,224 @@
   https://archive.org/details/prostonrodne00erbeuoft
 */
 window.PISNICKY = [
+  {
+    "id": "cviceni-jen-c",
+    "nazev": "Jedna klávesa: C",
+    "zdroj": "cvičení (autorské, volné použití)",
+    "obtiznost": 0,
+    "tempo": 80,
+    "noty": [
+      { "ton": "C4", "delka": 1, "text": "Ťuk" },
+      { "ton": "C4", "delka": 1, "text": "ťuk" },
+      { "ton": "C4", "delka": 2, "text": "ťuk," },
+      { "ton": "C4", "delka": 1, "text": "ťuk" },
+      { "ton": "C4", "delka": 1, "text": "ťuk" },
+      { "ton": "C4", "delka": 2, "text": "ťuk," },
+      { "ton": "C4", "delka": 1, "text": "ťu-" },
+      { "ton": "C4", "delka": 1, "text": "ku-" },
+      { "ton": "C4", "delka": 1, "text": "ťu-" },
+      { "ton": "C4", "delka": 1, "text": "ku-" },
+      { "ton": "C4", "delka": 4, "text": "ťuk!" }
+    ]
+  },
+  {
+    "id": "cviceni-c-d",
+    "nazev": "Ťuk ťuk: C a D",
+    "zdroj": "cvičení (autorské, volné použití)",
+    "obtiznost": 0,
+    "tempo": 80,
+    "noty": [
+      { "ton": "C4", "delka": 1, "text": "C" },
+      { "ton": "C4", "delka": 1, "text": "C" },
+      { "ton": "D4", "delka": 2, "text": "D," },
+      { "ton": "C4", "delka": 1, "text": "C" },
+      { "ton": "C4", "delka": 1, "text": "C" },
+      { "ton": "D4", "delka": 2, "text": "D," },
+      { "ton": "D4", "delka": 1, "text": "D" },
+      { "ton": "D4", "delka": 1, "text": "D" },
+      { "ton": "C4", "delka": 2, "text": "C," },
+      { "ton": "D4", "delka": 1, "text": "D" },
+      { "ton": "D4", "delka": 1, "text": "D" },
+      { "ton": "C4", "delka": 2, "text": "C." }
+    ]
+  },
+  {
+    "id": "cviceni-c-d-e",
+    "nazev": "Tři kamarádi: C D E",
+    "zdroj": "cvičení (autorské, volné použití)",
+    "obtiznost": 0,
+    "tempo": 80,
+    "noty": [
+      { "ton": "C4", "delka": 1, "text": "C" },
+      { "ton": "D4", "delka": 1, "text": "D" },
+      { "ton": "E4", "delka": 2, "text": "E," },
+      { "ton": "E4", "delka": 1, "text": "E" },
+      { "ton": "D4", "delka": 1, "text": "D" },
+      { "ton": "C4", "delka": 2, "text": "C," },
+      { "ton": "C4", "delka": 1, "text": "C" },
+      { "ton": "D4", "delka": 1, "text": "D" },
+      { "ton": "E4", "delka": 1, "text": "E" },
+      { "ton": "E4", "delka": 1, "text": "E" },
+      { "ton": "D4", "delka": 1, "text": "D" },
+      { "ton": "D4", "delka": 1, "text": "D" },
+      { "ton": "C4", "delka": 2, "text": "C." }
+    ]
+  },
+  {
+    "id": "cviceni-zabka",
+    "nazev": "Skáče žabka: C E G",
+    "zdroj": "cvičení (autorské, volné použití)",
+    "obtiznost": 0,
+    "tempo": 80,
+    "noty": [
+      { "ton": "C4", "delka": 1, "text": "Žab-" },
+      { "ton": "E4", "delka": 1, "text": "ka" },
+      { "ton": "G4", "delka": 2, "text": "hop," },
+      { "ton": "G4", "delka": 1, "text": "žab-" },
+      { "ton": "E4", "delka": 1, "text": "ka" },
+      { "ton": "C4", "delka": 2, "text": "hop," },
+      { "ton": "C4", "delka": 1, "text": "sko-" },
+      { "ton": "E4", "delka": 1, "text": "či-" },
+      { "ton": "G4", "delka": 1, "text": "la" },
+      { "ton": "E4", "delka": 1, "text": "do-" },
+      { "ton": "C4", "delka": 4, "text": "mů!" }
+    ]
+  },
+  {
+    "id": "cviceni-schudky",
+    "nazev": "Schůdky nahoru a dolů",
+    "zdroj": "cvičení (autorské, volné použití)",
+    "obtiznost": 0,
+    "tempo": 80,
+    "noty": [
+      { "ton": "C4", "delka": 1, "text": "C" },
+      { "ton": "D4", "delka": 1, "text": "D" },
+      { "ton": "E4", "delka": 1, "text": "E" },
+      { "ton": "F4", "delka": 1, "text": "F" },
+      { "ton": "G4", "delka": 2, "text": "G," },
+      { "ton": "G4", "delka": 1, "text": "G" },
+      { "ton": "F4", "delka": 1, "text": "F" },
+      { "ton": "E4", "delka": 1, "text": "E" },
+      { "ton": "D4", "delka": 1, "text": "D" },
+      { "ton": "C4", "delka": 2, "text": "C." }
+    ]
+  },
+  {
+    "id": "stupnice-c-5",
+    "nazev": "Stupnice: pět prstů C–G",
+    "zdroj": "cvičení (autorské, volné použití)",
+    "obtiznost": 0,
+    "tempo": 80,
+    "noty": [
+      { "ton": "C4", "delka": 1 },
+      { "ton": "D4", "delka": 1 },
+      { "ton": "E4", "delka": 1 },
+      { "ton": "F4", "delka": 1 },
+      { "ton": "G4", "delka": 2 },
+      { "ton": "F4", "delka": 1 },
+      { "ton": "E4", "delka": 1 },
+      { "ton": "D4", "delka": 1 },
+      { "ton": "C4", "delka": 2 },
+      { "ton": "C4", "delka": 1 },
+      { "ton": "D4", "delka": 1 },
+      { "ton": "E4", "delka": 1 },
+      { "ton": "F4", "delka": 1 },
+      { "ton": "G4", "delka": 2 },
+      { "ton": "F4", "delka": 1 },
+      { "ton": "E4", "delka": 1 },
+      { "ton": "D4", "delka": 1 },
+      { "ton": "C4", "delka": 4 }
+    ]
+  },
+  {
+    "id": "stupnice-c-dur",
+    "nazev": "Stupnice C dur (celá)",
+    "zdroj": "cvičení (autorské, volné použití)",
+    "obtiznost": 0,
+    "tempo": 70,
+    "noty": [
+      {
+        "ton": "C4",
+        "delka": 1,
+        "prst": 1
+      },
+      {
+        "ton": "D4",
+        "delka": 1,
+        "prst": 2
+      },
+      {
+        "ton": "E4",
+        "delka": 1,
+        "prst": 3
+      },
+      {
+        "ton": "F4",
+        "delka": 1,
+        "prst": 1
+      },
+      {
+        "ton": "G4",
+        "delka": 1,
+        "prst": 2
+      },
+      {
+        "ton": "A4",
+        "delka": 1,
+        "prst": 3
+      },
+      {
+        "ton": "H4",
+        "delka": 1,
+        "prst": 4
+      },
+      {
+        "ton": "C5",
+        "delka": 2,
+        "prst": 5
+      },
+      {
+        "ton": "C5",
+        "delka": 1,
+        "prst": 5
+      },
+      {
+        "ton": "H4",
+        "delka": 1,
+        "prst": 4
+      },
+      {
+        "ton": "A4",
+        "delka": 1,
+        "prst": 3
+      },
+      {
+        "ton": "G4",
+        "delka": 1,
+        "prst": 2
+      },
+      {
+        "ton": "F4",
+        "delka": 1,
+        "prst": 1
+      },
+      {
+        "ton": "E4",
+        "delka": 1,
+        "prst": 3
+      },
+      {
+        "ton": "D4",
+        "delka": 1,
+        "prst": 2
+      },
+      {
+        "ton": "C4",
+        "delka": 4,
+        "prst": 1
+      }
+    ]
+  },
   {
     "id": "prsi-prsi",
     "zdroj": "lidová, běžná dětská verze",
@@ -627,6 +845,73 @@ window.PISNICKY = [
       { "ton": "D4", "delka": 1.5 },
       { "ton": "C4", "delka": 0.5 },
       { "ton": "C4", "delka": 2 }
+    ]
+  },
+  {
+    "id": "nesem-vam-noviny",
+    "nazev": "Nesem vám noviny 🎄",
+    "zdroj": "česká lidová koleda (volné dílo)",
+    "obtiznost": 2,
+    "tempo": 90,
+    "noty": [
+      { "ton": "G5", "delka": 1, "text": "Ne-" },
+      { "ton": "G5", "delka": 0.5, "text": "sem" },
+      { "ton": "E5", "delka": 0.5 },
+      { "ton": "A5", "delka": 0.5, "text": "vám" },
+      { "ton": "F5", "delka": 0.5 },
+      { "ton": "G5", "delka": 1, "text": "no-" },
+      { "ton": "G5", "delka": 0.5, "text": "vi-" },
+      { "ton": "E5", "delka": 0.5 },
+      { "ton": "A5", "delka": 0.5, "text": "ny," },
+      { "ton": "F5", "delka": 0.5 },
+      { "ton": "G5", "delka": 1, "text": "po-" },
+      { "ton": "E5", "delka": 0.5, "text": "slou-" },
+      { "ton": "G5", "delka": 0.5 },
+      { "ton": "D5", "delka": 0.5, "text": "chej-" },
+      { "ton": "E5", "delka": 0.5 },
+      { "ton": "C5", "delka": 3, "text": "te," },
+      { "ton": "G5", "delka": 1, "text": "z bet-" },
+      { "ton": "G5", "delka": 0.5, "text": "lém-" },
+      { "ton": "E5", "delka": 0.5 },
+      { "ton": "A5", "delka": 0.5, "text": "ské" },
+      { "ton": "F5", "delka": 0.5 },
+      { "ton": "G5", "delka": 1, "text": "kra-" },
+      { "ton": "G5", "delka": 0.5, "text": "ji-" },
+      { "ton": "E5", "delka": 0.5 },
+      { "ton": "A5", "delka": 0.5, "text": "ny," },
+      { "ton": "F5", "delka": 0.5 },
+      { "ton": "G5", "delka": 1, "text": "po-" },
+      { "ton": "E5", "delka": 0.5, "text": "zor" },
+      { "ton": "G5", "delka": 0.5 },
+      { "ton": "D5", "delka": 0.5, "text": "dej-" },
+      { "ton": "E5", "delka": 0.5 },
+      { "ton": "C5", "delka": 3, "text": "te." },
+      { "ton": "C5", "delka": 1, "text": "Slyš-" },
+      { "ton": "E5", "delka": 0.5, "text": "te" },
+      { "ton": "C5", "delka": 0.5, "text": "je" },
+      { "ton": "E5", "delka": 0.5, "text": "pil-" },
+      { "ton": "G5", "delka": 0.5, "text": "ně" },
+      { "ton": "C5", "delka": 1, "text": "a" },
+      { "ton": "E5", "delka": 0.5, "text": "ne-" },
+      { "ton": "C5", "delka": 0.5, "text": "o-" },
+      { "ton": "D5", "delka": 0.5, "text": "myl-" },
+      { "ton": "G4", "delka": 0.5, "text": "ně," },
+      { "ton": "C5", "delka": 1, "text": "Slyš-" },
+      { "ton": "E5", "delka": 0.5, "text": "te" },
+      { "ton": "C5", "delka": 0.5, "text": "je" },
+      { "ton": "E5", "delka": 0.5, "text": "pil-" },
+      { "ton": "G5", "delka": 0.5, "text": "ně" },
+      { "ton": "C5", "delka": 1, "text": "a" },
+      { "ton": "E5", "delka": 0.5, "text": "ne-" },
+      { "ton": "C5", "delka": 0.5, "text": "o-" },
+      { "ton": "D5", "delka": 0.5, "text": "myl-" },
+      { "ton": "G4", "delka": 0.5, "text": "ně," },
+      { "ton": "G5", "delka": 1, "text": "roz-" },
+      { "ton": "E5", "delka": 0.5, "text": "jí-" },
+      { "ton": "G5", "delka": 0.5 },
+      { "ton": "D5", "delka": 0.5, "text": "mej-" },
+      { "ton": "E5", "delka": 0.5 },
+      { "ton": "C5", "delka": 3, "text": "te." }
     ]
   }
 ];

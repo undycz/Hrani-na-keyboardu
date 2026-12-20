@@ -29,6 +29,7 @@ button { font-family: inherit; cursor: pointer; }
 .song-card:active { transform: translateY(2px); box-shadow: 0 2px 0 #0004; }
 .song-card .meta { font-size: 15px; font-weight: normal; opacity: .75; }
 .song-card .best { font-size: 15px; }
+.lvl-0 { background: linear-gradient(135deg, #bfe6ff, #8fd0ff); }
 .lvl-1 { background: linear-gradient(135deg, #b8f5a0, #7fe0a8); }
 .lvl-2 { background: linear-gradient(135deg, #ffe98a, #ffc36b); }
 .lvl-3 { background: linear-gradient(135deg, #ffb3c7, #ff8fa3); }

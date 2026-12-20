@@ -128,7 +128,7 @@
   };
 
   // ---------------------------------------------------------------- nastavení
-  const settings = Object.assign({ wait: true, ignoreOctave: true, keySound: true, tempo: 80, sens: 55, showFingers: true, voicePraise: true, calibrated: false }, store.get('settings', {}));
+  const settings = Object.assign({ wait: true, ignoreOctave: true, keySound: true, tempo: 70, sens: 55, showFingers: true, voicePraise: true, calibrated: false }, store.get('settings', {}));
   el.waitMode.checked = settings.wait;
   el.ignoreOctave.checked = settings.ignoreOctave;
   el.keySound.checked = settings.keySound;
@@ -1007,14 +1007,14 @@
     renderStreak();
     const songs = allSongs();
     const best = store.get('best', {});
-    const levels = { 1: 'Lehké', 2: 'Střední', 3: 'Těžší' };
+    const levels = { 0: 'Úplný začátek – cvičení a stupnice', 1: 'Lehké', 2: 'Střední', 3: 'Těžší' };
     el.songList.innerHTML = '';
-    [1, 2, 3].forEach(lv => {
-      const list = songs.filter(s => (Math.min(3, Math.max(1, s.obtiznost || 1))) === lv);
+    [0, 1, 2, 3].forEach(lv => {
+      const list = songs.filter(s => (Math.min(3, Math.max(0, s.obtiznost === undefined ? 1 : +s.obtiznost || 0))) === lv);
       if (!list.length) return;
       const g = document.createElement('div');
       g.className = 'level-group';
-      g.innerHTML = `<h2>${'⭐'.repeat(lv)} ${levels[lv]}</h2><div class="level-songs"></div>`;
+      g.innerHTML = `<h2>${lv ? '⭐'.repeat(lv) : '🐣'} ${levels[lv]}</h2><div class="level-songs"></div>`;
       const box = g.querySelector('.level-songs');
       list.forEach(s => {
         const b = document.createElement('button');

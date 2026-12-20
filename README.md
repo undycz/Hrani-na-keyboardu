@@ -35,9 +35,14 @@ otevři ⚙ a posuň **Citlivost mikrofonu** (zelený proužek má při hraní p
   - 🦜 **Zopakuj po mně** – aplikace zahraje krátkou melodii (od 2 tónů), dítě ji zopakuje. Po 3 úspěších o tón delší.
 
 ## Písničky
-Prší prší, Skákal pes, Pec nám spadla, Když jsem husy pásala (lehké) · Kočka leze dírou, Ovčáci čtveráci,
-Já do lesa nepojedu, Holka modrooká, Travička zelená, Běžela ovečka (střední) · Rolničky, Kdyby byl Bavorov,
-Óda na radost (těžší). Lidové písně a Beethoven/Jingle Bells jsou volná díla.
+- 🐣 **Úplný začátek:** Jedna klávesa C, Ťuk ťuk C a D, Tři kamarádi C D E, Skáče žabka C E G, Schůdky,
+  Stupnice pěti prstů C–G, Stupnice C dur (s prstokladem).
+- **Lehké:** Prší prší, Skákal pes, Pec nám spadla, Když jsem husy pásala.
+- **Střední:** Kočka leze dírou, Ovčáci čtveráci, Já do lesa nepojedu, Holka modrooká, Travička zelená,
+  Běžela ovečka, koleda Nesem vám noviny 🎄.
+- **Těžší:** Rolničky, Kdyby byl Bavorov, Óda na radost.
+
+Lidové písně a koledy, Beethoven a Jingle Bells jsou volná díla; cvičení jsou vlastní.
 
 ## Licence
 Kód je pod licencí MIT (viz soubor LICENSE).

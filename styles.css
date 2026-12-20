@@ -1,0 +1,162 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: "Comic Sans MS", "Chalkboard SE", "Segoe UI Rounded", "Segoe UI", system-ui, sans-serif;
+  background: radial-gradient(circle at 50% 0%, #3b2a6b 0%, #1b1535 60%, #120e26 100%);
+  color: #fff;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+button { font-family: inherit; cursor: pointer; }
+
+.screen { display: none; height: 100vh; }
+.screen.active { display: flex; flex-direction: column; }
+
+/* ---------- MENU ---------- */
+#menu { align-items: center; overflow-y: auto; padding: 24px; }
+#menu h1 { font-size: clamp(32px, 5vw, 56px); margin: 10px 0 0; text-shadow: 0 4px 0 #0005; }
+.subtitle { font-size: 22px; opacity: .85; margin: 6px 0 20px; }
+#songList { width: min(900px, 100%); display: flex; flex-direction: column; gap: 18px; }
+.level-group h2 { margin: 0 0 8px; font-size: 20px; opacity: .9; }
+.level-songs { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+.song-card {
+  border: none; border-radius: 20px; padding: 18px 16px; text-align: left; color: #222;
+  font-size: 22px; font-weight: bold; box-shadow: 0 6px 0 #0004; transition: transform .1s;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.song-card:hover { transform: translateY(-3px) scale(1.02); }
+.song-card:active { transform: translateY(2px); box-shadow: 0 2px 0 #0004; }
+.song-card .meta { font-size: 15px; font-weight: normal; opacity: .75; }
+.song-card .best { font-size: 15px; }
+.lvl-1 { background: linear-gradient(135deg, #b8f5a0, #7fe0a8); }
+.lvl-2 { background: linear-gradient(135deg, #ffe98a, #ffc36b); }
+.lvl-3 { background: linear-gradient(135deg, #ffb3c7, #ff8fa3); }
+.menu-bottom { display: flex; gap: 14px; margin: 26px 0; flex-wrap: wrap; justify-content: center; }
+.big-btn {
+  border: none; border-radius: 16px; padding: 14px 22px; font-size: 20px; font-weight: bold;
+  background: #7c5cff; color: #fff; box-shadow: 0 5px 0 #0005;
+}
+.big-btn.secondary { background: #4a3d86; }
+.file-btn { cursor: pointer; display: inline-block; }
+
+/* ---------- HORNÍ LIŠTA ---------- */
+.topbar {
+  display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+  background: #0003; flex-wrap: wrap;
+}
+.icon-btn { border: none; background: #ffffff22; color: #fff; font-size: 22px; border-radius: 12px; width: 44px; height: 44px; }
+.song-title { font-size: 24px; font-weight: bold; flex: 1; min-width: 150px; }
+.score-box { font-size: 30px; font-weight: bold; display: flex; align-items: center; gap: 6px; min-width: 120px; }
+.score-box.bump { animation: bump .3s; }
+@keyframes bump { 50% { transform: scale(1.3); } }
+.combo { font-size: 16px; color: #ffd84d; }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; }
+.pill {
+  border: none; border-radius: 999px; padding: 10px 16px; font-size: 17px; font-weight: bold;
+  background: #ffffff22; color: #fff;
+}
+.pill.primary { background: #2ecc71; }
+.pill.on { background: #e74c3c; }
+.pill.mic-on { background: #2ecc71; }
+
+.settings {
+  display: flex; flex-wrap: wrap; gap: 18px; align-items: center; padding: 10px 16px;
+  background: #0004; font-size: 16px;
+}
+.settings.hidden { display: none; }
+.settings input[type=checkbox] { transform: scale(1.4); margin-right: 6px; }
+.meter { position: relative; width: 160px; height: 12px; background: #ffffff22; border-radius: 6px; overflow: hidden; }
+#meterBar { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #2ecc71; }
+#meterThr { position: absolute; top: 0; bottom: 0; width: 2px; background: #ff5; }
+
+/* ---------- SCÉNA ---------- */
+.stage { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+#fallCanvas { flex: 1; width: 100%; min-height: 0; display: block; }
+#fxCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.hearing {
+  position: absolute; top: 12px; right: 16px; background: #0006; border-radius: 16px;
+  padding: 8px 16px; text-align: center; min-width: 96px;
+}
+.hearing-label { font-size: 14px; opacity: .7; }
+.hearing-note { font-size: 40px; font-weight: bold; line-height: 1.1; }
+.lyric {
+  position: absolute; left: 0; right: 0; text-align: center; font-size: clamp(24px, 4vw, 44px);
+  font-weight: bold; pointer-events: none; text-shadow: 0 3px 0 #0008; top: 14px;
+}
+.message {
+  position: absolute; left: 50%; top: 35%; transform: translate(-50%, -50%);
+  background: #fff; color: #333; border-radius: 28px; padding: 26px 40px; text-align: center;
+  box-shadow: 0 10px 40px #0008; z-index: 5; font-size: 22px; max-width: 90%;
+}
+.message.hidden { display: none; }
+.message h2 { margin: 0 0 8px; font-size: 40px; }
+.message .stars { font-size: 56px; letter-spacing: 6px; }
+.message button { margin: 14px 6px 0; }
+
+/* ---------- KLAVIATURA ---------- */
+.keyboard {
+  position: relative; height: clamp(150px, 28vh, 260px); flex: 0 0 auto;
+  margin: 0 auto; width: 100%; background: #111; padding-top: 6px;
+  border-top: 6px solid #e74c3c;
+}
+.key { position: absolute; border-radius: 0 0 10px 10px; transition: background .08s, transform .08s; }
+.key.white {
+  top: 6px; bottom: 0; background: #fdfdfd; border: 2px solid #222; z-index: 1;
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+  padding-bottom: 10px;
+}
+.key.white .stripe { position: absolute; left: 0; right: 0; bottom: 0; height: 12px; border-radius: 0 0 8px 8px; }
+.key.white .name {
+  width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 22px; font-weight: bold; color: #fff; text-shadow: 0 1px 2px #0007; margin-bottom: 10px;
+}
+.key.white .oct { font-size: 11px; color: #999; position: absolute; top: 6px; }
+.key.black {
+  top: 6px; height: 60%; background: linear-gradient(#333, #000); z-index: 2; border: 2px solid #000;
+  display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px;
+  font-size: 11px; color: #aaa;
+}
+/* klávesa, kterou má dítě zmáčknout */
+.key.target { animation: pulse 0.9s infinite; }
+.key.white.target { background: var(--c-light); }
+.key.black.target { background: linear-gradient(var(--c), #222); }
+@keyframes pulse { 0%, 100% { box-shadow: inset 0 0 0 0 var(--c); } 50% { box-shadow: inset 0 0 0 6px var(--c), 0 0 24px var(--c); } }
+.key.target::before {
+  content: "👇"; position: absolute; top: -48px; left: 50%; transform: translateX(-50%); font-size: 34px;
+  animation: hop .6s infinite alternate;
+}
+@keyframes hop { to { top: -40px; } }
+/* klávesa, která právě zní (mikrofon / klik) */
+.key.playing { transform: translateY(3px); }
+.key.white.playing { background: #8fd3ff; }
+.key.black.playing { background: linear-gradient(#3aa0ff, #0b4f8a); }
+.key.correct { background: #6ef08a !important; }
+.key.wrong { background: #ff7676 !important; animation: shake .3s; }
+@keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+/* ---------- ČÁSTI, SÉRIE, ALBUM ---------- */
+.parts { display: flex; gap: 8px; padding: 6px 12px; flex-wrap: wrap; align-items: center; background: #0002; font-size: 16px; }
+.parts:empty { display: none; }
+.parts .chip { border: none; border-radius: 999px; padding: 7px 14px; font-size: 16px; font-weight: bold; background: #ffffff1f; color: #fff; }
+.parts .chip.sel { background: #ffd84d; color: #333; }
+.parts .chip.done::after { content: " ✓"; }
+.streak { font-size: 20px; margin: -10px 0 18px; min-height: 1em; }
+#album { align-items: stretch; overflow-y: auto; }
+.album-hint { text-align: center; font-size: 18px; opacity: .85; margin: 14px; }
+.album-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 14px; padding: 0 20px 30px; max-width: 1000px; margin: 0 auto; width: 100%; }
+.sticker { aspect-ratio: 1; border-radius: 22px; background: #ffffff14; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 54px; border: 3px dashed #ffffff33; }
+.sticker small { font-size: 13px; opacity: .8; margin-top: 4px; }
+.sticker.have { background: #fff; border: 3px solid #ffd84d; box-shadow: 0 5px 0 #0004; color: #333; }
+.sticker.gold { background: linear-gradient(135deg, #fff6b0, #ffd84d); }
+.sticker.locked { filter: grayscale(1); opacity: .35; }
+.sticker-new { font-size: 90px; animation: pop .6s; }
+@keyframes pop { 0% { transform: scale(0) rotate(-30deg); } 70% { transform: scale(1.3) rotate(10deg); } 100% { transform: scale(1); } }
+.finger {
+  position: absolute; top: 26px; left: 50%; transform: translateX(-50%);
+  background: #fff; color: #333; border-radius: 50%; width: 34px; height: 34px; font-weight: bold;
+  display: flex; align-items: center; justify-content: center; font-size: 18px; border: 3px solid var(--c); z-index: 3;
+}
+.calib-level { height: 16px; background: #eee; border-radius: 8px; overflow: hidden; margin: 12px 0; }
+.calib-level div { height: 100%; width: 0; background: #2ecc71; transition: width .05s; }
+.key.black .finger { top: 10px; width: 26px; height: 26px; font-size: 15px; }

@@ -1,0 +1,1067 @@
+/* Hrajeme na keyboard – hlavní logika aplikace */
+(function () {
+  'use strict';
+
+  // ---------------------------------------------------------------- konstanty
+  const LOW = 60;   // C4
+  const HIGH = 84;  // C6
+  const CZ = Pitch.CZ_NAMES;
+  const WHITE_PCS = [0, 2, 4, 5, 7, 9, 11];
+  // barvy tónů (C červená … H fialová), černé klávesy podle sousedů
+  const PC_COLORS = {
+    0: '#ff4d4d', 1: '#ff7a33', 2: '#ff9f1a', 3: '#ffbf10', 4: '#ffd60a', 5: '#2ecc71',
+    6: '#1fc4a0', 7: '#22b8ff', 8: '#3f93ff', 9: '#5b6cff', 10: '#8f6cf5', 11: '#c56cf0'
+  };
+  const HIT_WINDOW = 0.6;      // v dobách, pro režim bez čekání
+  const EARLY_WINDOW = 1.0;    // jak brzy smí dítě zahrát v režimu čekání
+
+  const isWhite = m => WHITE_PCS.includes(((m % 12) + 12) % 12);
+  const pc = m => ((m % 12) + 12) % 12;
+  const noteName = m => CZ[pc(m)];
+  const octaveOf = m => Math.floor(m / 12) - 1;
+  const colorOf = m => PC_COLORS[pc(m)];
+
+  function lighten(hex, amt) {
+    const n = parseInt(hex.slice(1), 16);
+    let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    r = Math.round(r + (255 - r) * amt); g = Math.round(g + (255 - g) * amt); b = Math.round(b + (255 - b) * amt);
+    return `rgb(${r},${g},${b})`;
+  }
+
+  /** "C4", "Cis4", "H4", "B4" (=Ais), "F#4" → MIDI číslo */
+  function parseNote(str) {
+    const m = /^\s*([A-Ha-h])(is|#)?\s*(-?\d)\s*$/.exec(String(str));
+    if (!m) return null;
+    const base = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, H: 11, B: 10 }[m[1].toUpperCase()];
+    if (base === undefined) return null;
+    const acc = m[2] ? 1 : 0;
+    return (parseInt(m[3], 10) + 1) * 12 + base + acc;
+  }
+
+  // ---------------------------------------------------------------- uložená data
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('kb_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('kb_' + k, JSON.stringify(v)); } catch (e) { /* nic */ } }
+  };
+
+  function allSongs() {
+    const base = Array.isArray(window.PISNICKY) ? window.PISNICKY : [];
+    const extra = store.get('extraSongs', []);
+    const ids = new Set(base.map(s => s.id));
+    return base.concat(extra.filter(s => !ids.has(s.id)));
+  }
+
+  function prepareSong(song) {
+    let t = 0;
+    const notes = [];
+    for (const n of song.noty || []) {
+      const midi = parseNote(n.ton);
+      const dur = Number(n.delka) || 1;
+      if (midi !== null) notes.push({ midi, start: t, dur, text: n.text || '', finger: Number(n.prst) || 0, state: 'pending' });
+      t += dur;
+    }
+    autoFingers(notes);
+    return notes;
+  }
+
+  // pořadí bílé klávesy (C4 = 0, D4 = 1 …); černá klávesa = bílá pod ní
+  function whiteIndex(m) {
+    const p = pc(m);
+    const wp = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6][p];
+    return (Math.floor(m / 12) - 5) * 7 + wp;
+  }
+
+  /** prstoklad pravé ruky (1 = palec … 5 = malíček), pokud ho písnička nemá zapsaný v "prst" */
+  function autoFingers(notes) {
+    if (!notes.length || notes.every(n => n.finger)) return;
+    const idx = notes.map(n => whiteIndex(n.midi));
+    const min = Math.min(...idx), max = Math.max(...idx);
+    let pos = min;
+    if (max - min > 4) {
+      // ruka začne tak, aby pokryla co nejvíc prvních not
+      pos = Math.max(min, Math.min(idx[0], max - 4));
+    }
+    notes.forEach((n, i) => {
+      const w = idx[i];
+      if (w > pos + 4) pos = w - 4;
+      if (w < pos) pos = w;
+      if (!n.finger) n.finger = w - pos + 1;
+    });
+  }
+
+  /** rozdělení písničky na kousky podle konce řádků textu (čárka, tečka…) */
+  function splitParts(notes) {
+    const parts = [];
+    let from = 0;
+    notes.forEach((n, i) => {
+      const end = /[,.?!;]\s*$/.test(n.text);
+      if ((end && i - from + 1 >= 5) || i - from + 1 >= 10 || i === notes.length - 1) {
+        parts.push([from, i + 1]);
+        from = i + 1;
+      }
+    });
+    // příliš krátký poslední kousek připoj k předchozímu
+    if (parts.length > 1 && parts[parts.length - 1][1] - parts[parts.length - 1][0] < 4) {
+      const last = parts.pop();
+      parts[parts.length - 1][1] = last[1];
+    }
+    return parts;
+  }
+
+  // ---------------------------------------------------------------- DOM
+  const $ = id => document.getElementById(id);
+  const el = {
+    menu: $('menu'), game: $('game'), songList: $('songList'), songTitle: $('songTitle'),
+    score: $('score'), combo: $('combo'), scoreBox: document.querySelector('.score-box'),
+    micBtn: $('micBtn'), playBtn: $('playBtn'), restartBtn: $('restartBtn'), listenBtn: $('listenBtn'),
+    settingsBtn: $('settingsBtn'), settings: $('settings'), waitMode: $('waitMode'),
+    ignoreOctave: $('ignoreOctave'), keySound: $('keySound'), tempoSlider: $('tempoSlider'),
+    tempoVal: $('tempoVal'), sensSlider: $('sensSlider'), meterBar: $('meterBar'), meterThr: $('meterThr'),
+    stage: $('stage'), fall: $('fallCanvas'), fx: $('fxCanvas'), keyboard: $('keyboard'),
+    hearingNote: $('hearingNote'), lyric: $('lyric'), message: $('message'),
+    backBtn: $('backBtn'), freePlayBtn: $('freePlayBtn'), fileInput: $('fileInput'),
+    showFingers: $('showFingers'), voicePraise: $('voicePraise'), recordBtn: $('recordBtn'),
+    clearRecBtn: $('clearRecBtn'), recCount: $('recCount'), calibBtn: $('calibBtn'), parts: $('parts'),
+    album: $('album'), albumBtn: $('albumBtn'), albumBackBtn: $('albumBackBtn'), albumGrid: $('albumGrid'),
+    albumCount: $('albumCount'), streak: $('streak')
+  };
+
+  // ---------------------------------------------------------------- nastavení
+  const settings = Object.assign({ wait: true, ignoreOctave: true, keySound: true, tempo: 80, sens: 55, showFingers: true, voicePraise: true, calibrated: false }, store.get('settings', {}));
+  el.waitMode.checked = settings.wait;
+  el.ignoreOctave.checked = settings.ignoreOctave;
+  el.keySound.checked = settings.keySound;
+  el.showFingers.checked = settings.showFingers;
+  el.voicePraise.checked = settings.voicePraise;
+  el.tempoSlider.value = settings.tempo;
+  el.tempoVal.textContent = settings.tempo + ' %';
+  el.sensSlider.value = settings.sens;
+  function saveSettings() {
+    settings.wait = el.waitMode.checked;
+    settings.ignoreOctave = el.ignoreOctave.checked;
+    settings.keySound = el.keySound.checked;
+    settings.showFingers = el.showFingers.checked;
+    settings.voicePraise = el.voicePraise.checked;
+    const oldT = targetKey; targetKey = null; setTarget(oldT);
+    settings.tempo = +el.tempoSlider.value;
+    settings.sens = +el.sensSlider.value;
+    el.tempoVal.textContent = settings.tempo + ' %';
+    detector.sensitivity = settings.sens / 100;
+    store.set('settings', settings);
+  }
+  ['change', 'input'].forEach(evt => el.settings.addEventListener(evt, saveSettings));
+  el.settingsBtn.addEventListener('click', () => el.settings.classList.toggle('hidden'));
+
+  // ---------------------------------------------------------------- zvuk
+  let audioCtx = null;
+  function getAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+  function playTone(midi, seconds = 0.6) {
+    const ctx = getAudio();
+    const t = ctx.currentTime;
+    const f = Pitch.midiToFreq(midi);
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(0.35, t + 0.01);
+    out.gain.exponentialRampToValueAtTime(0.12, t + 0.15);
+    out.gain.exponentialRampToValueAtTime(0.0001, t + seconds + 0.4);
+    out.connect(ctx.destination);
+    [[1, 'triangle', 1], [2, 'sine', 0.3], [3, 'sine', 0.12]].forEach(([mul, type, vol]) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = type; o.frequency.value = f * mul; g.gain.value = vol;
+      o.connect(g); g.connect(out);
+      o.start(t); o.stop(t + seconds + 0.5);
+    });
+  }
+
+  // ---------------------------------------------------------------- klaviatura
+  const keyEls = {};
+  function buildKeyboard() {
+    const whites = [];
+    for (let m = LOW; m <= HIGH; m++) if (isWhite(m)) whites.push(m);
+    const ww = 100 / whites.length;
+    let wi = 0;
+    for (let m = LOW; m <= HIGH; m++) {
+      const k = document.createElement('div');
+      const c = colorOf(m);
+      k.style.setProperty('--c', c);
+      k.style.setProperty('--c-light', lighten(c, 0.45));
+      k.dataset.midi = m;
+      if (isWhite(m)) {
+        k.className = 'key white';
+        k.style.left = (wi * ww) + '%';
+        k.style.width = ww + '%';
+        k.innerHTML = `<span class="oct">${m === 60 ? 'prostřední' : ''}</span>
+          <span class="name" style="background:${c}">${noteName(m)}</span>
+          <span class="stripe" style="background:${c}"></span>`;
+        wi++;
+      } else {
+        k.className = 'key black';
+        const bw = ww * 0.6;
+        k.style.left = (wi * ww - bw / 2) + '%';
+        k.style.width = bw + '%';
+        k.textContent = noteName(m);
+      }
+      el.keyboard.appendChild(k);
+      keyEls[m] = k;
+    }
+  }
+  buildKeyboard();
+
+  /** střed klávesy v souřadnicích scény */
+  function keyCenter(midi) {
+    const k = keyEls[midi];
+    if (!k) return null;
+    const r = k.getBoundingClientRect();
+    const s = el.stage.getBoundingClientRect();
+    return { x: r.left - s.left + r.width / 2, y: r.top - s.top, w: r.width };
+  }
+
+  function foldIntoRange(m) {
+    while (m < LOW) m += 12;
+    while (m > HIGH) m -= 12;
+    return m;
+  }
+
+  function flashKey(midi, cls, ms = 350) {
+    const k = keyEls[midi];
+    if (!k) return;
+    k.classList.remove(cls); void k.offsetWidth; k.classList.add(cls);
+    setTimeout(() => k.classList.remove(cls), ms);
+  }
+
+  let micShownKey = null;
+  function showMicKey(midi) {
+    if (micShownKey !== null && keyEls[micShownKey]) keyEls[micShownKey].classList.remove('playing');
+    micShownKey = midi === null ? null : foldIntoRange(midi);
+    if (micShownKey !== null) keyEls[micShownKey].classList.add('playing');
+    el.hearingNote.textContent = midi === null ? '–' : noteName(midi);
+    el.hearingNote.style.color = midi === null ? '#fff' : colorOf(midi);
+  }
+
+  let targetKey = null;
+  function setTarget(midi, finger) {
+    if (finger === undefined) finger = currentFinger();
+    if (midi === targetKey && finger === targetFinger) return;
+    if (targetKey !== null && keyEls[targetKey]) {
+      keyEls[targetKey].classList.remove('target', 'withfinger');
+      const f = keyEls[targetKey].querySelector('.finger');
+      if (f) f.remove();
+    }
+    targetKey = midi;
+    targetFinger = finger;
+    if (midi !== null && keyEls[midi]) {
+      keyEls[midi].classList.add('target');
+      if (settings.showFingers && finger) {
+        keyEls[midi].classList.add('withfinger');
+        const f = document.createElement('span');
+        f.className = 'finger';
+        f.textContent = finger;
+        keyEls[midi].appendChild(f);
+      }
+    }
+  }
+  let targetFinger = 0;
+  function currentFinger() {
+    return game.notes[game.cur] ? game.notes[game.cur].finger : 0;
+  }
+
+  // ---------------------------------------------------------------- ovládání klaviatury myší / dotykem / klávesnicí
+  let suppressMicUntil = 0;
+  function virtualPress(midi) {
+    if (settings.keySound) { playTone(midi); suppressMicUntil = performance.now() + 450; }
+    keyEls[midi].classList.add('playing');
+    onPlayedNote(midi);
+  }
+  function virtualRelease(midi) {
+    if (keyEls[midi] && midi !== micShownKey) keyEls[midi].classList.remove('playing');
+  }
+  el.keyboard.addEventListener('pointerdown', e => {
+    const k = e.target.closest('.key');
+    if (!k) return;
+    e.preventDefault();
+    const m = +k.dataset.midi;
+    virtualPress(m);
+    const up = () => { virtualRelease(m); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointerup', up);
+  });
+  // A S D F G H J K L ; ' = bílé klávesy od C4, W E T Z/Y U O P = černé
+  const KEYMAP = {
+    KeyA: 60, KeyW: 61, KeyS: 62, KeyE: 63, KeyD: 64, KeyF: 65, KeyT: 66, KeyG: 67, KeyY: 68, KeyZ: 68,
+    KeyH: 69, KeyU: 70, KeyJ: 71, KeyK: 72, KeyO: 73, KeyL: 74, KeyP: 75, Semicolon: 76, Quote: 77
+  };
+  window.addEventListener('keydown', e => {
+    if (e.repeat || !el.game.classList.contains('active')) return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); return; }
+    const m = KEYMAP[e.code];
+    if (m !== undefined) virtualPress(m);
+  });
+  window.addEventListener('keyup', e => {
+    const m = KEYMAP[e.code];
+    if (m !== undefined) virtualRelease(m);
+  });
+
+  // ---------------------------------------------------------------- mikrofon
+  const detector = new Pitch.PitchDetector();
+  detector.sensitivity = settings.sens / 100;
+  detector.on('note', m => showMicKey(m));
+  detector.on('onset', m => {
+    if (performance.now() < suppressMicUntil) return;
+    if (game.demo) return;
+    onPlayedNote(m);
+  });
+  detector.on('level', (rms, thr) => {
+    const toPct = v => Math.min(100, Math.sqrt(v / 0.2) * 100);
+    el.meterBar.style.width = toPct(rms) + '%';
+    el.meterThr.style.left = toPct(thr) + '%';
+  });
+  el.micBtn.addEventListener('click', async () => {
+    if (detector.running) {
+      detector.stop();
+      el.micBtn.textContent = '🎤 Zapnout mikrofon';
+      el.micBtn.classList.remove('mic-on');
+      return;
+    }
+    try {
+      await detector.start(getAudio());
+      el.micBtn.textContent = '🎤 Mikrofon zapnutý';
+      el.micBtn.classList.add('mic-on');
+      updateLyric();
+      if (!settings.calibrated) calibrate();
+    } catch (err) {
+      showMessage(`<h2>🎤</h2><p>Mikrofon se nepodařilo zapnout.<br><small>${escapeHtml(err.message || String(err))}</small></p>
+        <p><small>Povol přístup k mikrofonu v prohlížeči (ikonka vlevo od adresy).<br>
+        Ve webové verzi na claude.ai mikrofon nefunguje – hraj prstem na klaviatuře na obrazovce,<br>
+        nebo otevři soubor index.html stažený do počítače.</small></p>
+        <button class="big-btn" data-close>OK</button>`);
+    }
+  });
+
+  // ---------------------------------------------------------------- herní stav
+  const game = {
+    song: null, notes: [], beat: 0, cur: 0, playing: false, waiting: false,
+    score: 0, combo: 0, mistakes: 0, free: false, demo: false, demoIdx: 0, finished: false, lastTs: 0,
+    parts: [], part: -1, partsDone: new Set(), sinceVoice: 0
+  };
+
+  function openSong(song) {
+    game.free = false;
+    game.song = song;
+    el.songTitle.textContent = song.nazev;
+    game.parts = splitParts(prepareSong(song));
+    game.part = -1;
+    game.partsDone = new Set();
+    switchScreen('game');
+    resetGame();
+  }
+
+  function renderParts() {
+    if (game.free || !game.song || game.parts.length < 2) { el.parts.innerHTML = ''; return; }
+    let h = '<span>Učit se po kouscích:</span>';
+    game.parts.forEach((p, i) => {
+      h += `<button class="chip${game.part === i ? ' sel' : ''}${game.partsDone.has(i) ? ' done' : ''}" data-part="${i}">${i + 1}. kousek</button>`;
+    });
+    h += `<button class="chip${game.part === -1 ? ' sel' : ''}" data-part="-1">🎵 Celá písnička</button>`;
+    el.parts.innerHTML = h;
+  }
+  el.parts.addEventListener('click', e => {
+    const b = e.target.closest('[data-part]');
+    if (!b) return;
+    selectPart(+b.dataset.part);
+  });
+  function selectPart(i) {
+    game.part = i;
+    resetGame();
+  }
+
+  /** kde má být palec na začátku */
+  function handHint() {
+    const n = game.notes[0];
+    if (!n || !n.finger || !settings.showFingers) return '';
+    const thumbW = whiteIndex(n.midi) - n.finger + 1;
+    for (let m = LOW; m <= HIGH; m++) if (isWhite(m) && whiteIndex(m) === thumbW) return `✋ Polož palec (1) na ${noteName(m)}`;
+    return '';
+  }
+
+  function openFreePlay() {
+    game.free = true;
+    game.song = null;
+    game.notes = [];
+    el.songTitle.textContent = 'Volné hraní';
+    switchScreen('game');
+    resetGame();
+    setLyricHint('Hraj, co tě napadne! 🎶');
+  }
+
+  function resetGame() {
+    if (game.song) {
+      let notes = prepareSong(game.song);
+      if (game.part >= 0 && game.parts[game.part]) {
+        const [a, b] = game.parts[game.part];
+        notes = notes.slice(a, b);
+        const t0 = notes[0].start;
+        notes.forEach(n => { n.start -= t0; });
+      }
+      game.notes = notes;
+    }
+    renderParts();
+    game.beat = -3;            // 3 doby rozjezd, než první nota dopadne
+    game.cur = 0; game.score = 0; game.combo = 0; game.mistakes = 0;
+    game.playing = false; game.waiting = false; game.demo = false; game.finished = false;
+    updateScore();
+    hideMessage();
+    setTarget(game.free || !game.notes.length ? null : game.notes[0].midi);
+    updatePlayBtn();
+    el.listenBtn.style.display = game.free ? 'none' : '';
+    el.playBtn.style.display = game.free ? 'none' : '';
+    el.restartBtn.style.display = game.free ? 'none' : '';
+    updateLyric();
+  }
+
+  function togglePlay() {
+    if (game.free) return;
+    getAudio();
+    if (game.finished) resetGame();
+    if (game.demo) { game.demo = false; resetGame(); }
+    game.playing = !game.playing;
+    hideMessage();
+    updatePlayBtn();
+    updateLyric();
+  }
+
+  function startDemo() {
+    if (game.free) return;
+    resetGame();
+    getAudio();
+    game.demo = true;
+    game.demoIdx = 0;
+    game.playing = true;
+    setTarget(null);
+    updatePlayBtn();
+    setLyricHint('👂 Poslouchej…');
+  }
+
+  function updatePlayBtn() {
+    el.playBtn.textContent = game.playing ? '⏸ Pauza' : '▶ Hrát';
+    el.playBtn.classList.toggle('on', game.playing);
+    el.playBtn.classList.toggle('primary', !game.playing);
+  }
+
+  function updateScore(bump) {
+    el.score.textContent = game.score;
+    el.combo.textContent = game.combo >= 3 ? `×${game.combo} 🔥` : '';
+    if (bump) { el.scoreBox.classList.remove('bump'); void el.scoreBox.offsetWidth; el.scoreBox.classList.add('bump'); }
+  }
+
+  // ---------------------------------------------------------------- vyhodnocení zahraného tónu
+  function onPlayedNote(midi) {
+    if (game.free) { freePlayFx(midi); return; }
+    if (!game.playing || game.demo || game.cur >= game.notes.length) return;
+    const target = game.notes[game.cur];
+    const match = settings.ignoreOctave ? pc(midi) === pc(target.midi) : midi === target.midi;
+    const shown = foldIntoRange(midi);
+
+    if (settings.wait) {
+      if (match && game.beat >= target.start - EARLY_WINDOW) {
+        if (game.beat < target.start) game.beat = target.start;
+        registerHit(target, 1);
+      } else if (!match && game.beat >= target.start - EARLY_WINDOW) {
+        game.mistakes++; game.combo = 0; updateScore();
+        flashKey(shown, 'wrong');
+      }
+    } else {
+      const diff = Math.abs(game.beat - target.start);
+      if (match && diff <= HIT_WINDOW) {
+        registerHit(target, diff < 0.25 ? 1 : 0.6);
+      } else if (diff <= HIT_WINDOW) {
+        game.mistakes++; game.combo = 0; updateScore();
+        flashKey(shown, 'wrong');
+      }
+    }
+  }
+
+  function registerHit(note, quality) {
+    note.state = 'hit';
+    game.combo++;
+    const pts = Math.round(10 * quality) + Math.min(game.combo - 1, 10);
+    game.score += pts;
+    game.cur++;
+    updateScore(true);
+    flashKey(note.midi, 'correct', 300);
+    const c = keyCenter(note.midi);
+    if (c) burst(c.x, c.y - 10, colorOf(note.midi), '+' + pts);
+    setTarget(game.cur < game.notes.length ? game.notes[game.cur].midi : null);
+    updateLyric();
+    if (game.combo > 0 && game.combo % 8 === 0 && game.cur < game.notes.length) praise();
+  }
+
+  function freePlayFx(midi) {
+    const m = foldIntoRange(midi);
+    const c = keyCenter(m);
+    if (c) burst(c.x, c.y - 10, colorOf(m), noteName(m));
+    game.score++;
+    updateScore(true);
+  }
+
+  // ---------------------------------------------------------------- text písničky
+  function setLyricHint(t) { el.lyric.innerHTML = `<span style="font-size:.7em;opacity:.9">${escapeHtml(t)}</span>`; }
+  function updateLyric() {
+    if (game.free || !game.notes.length) return;
+    if (!game.playing && game.cur === 0 && !game.demo) {
+      const hh = handHint();
+      el.lyric.innerHTML = `<span style="font-size:.7em;opacity:.9">${detector.running ? 'Zmáčkni ▶ Hrát' : 'Zapni 🎤 mikrofon a zmáčkni ▶ Hrát'}</span>` +
+        (hh ? `<br><span style="font-size:.6em;color:#ffd84d">${escapeHtml(hh)}</span>` : '');
+      return;
+    }
+    const parts = [];
+    const idx = game.demo ? Math.max(0, game.demoIdx - 1) : game.cur;
+    for (let i = Math.max(0, idx - 4); i < Math.min(game.notes.length, idx + 5); i++) {
+      const n = game.notes[i];
+      if (!n.text) continue;
+      const style = i === idx ? `color:${colorOf(n.midi)};font-size:1.25em` : (i < idx ? 'opacity:.45' : 'opacity:.85');
+      const joined = n.text.endsWith('-');
+      const txt = joined ? n.text.slice(0, -1) : n.text;
+      parts.push(`<span style="${style}">${escapeHtml(txt)}</span>${joined ? '' : ' '}`);
+    }
+    el.lyric.innerHTML = parts.join('');
+  }
+
+  // ---------------------------------------------------------------- hlavní smyčka
+  function tick(ts) {
+    const dt = game.lastTs ? Math.min(0.1, (ts - game.lastTs) / 1000) : 0;
+    game.lastTs = ts;
+    if (el.game.classList.contains('active')) {
+      if (game.playing && !game.free) update(dt);
+      drawFall();
+    }
+    drawFx(dt);
+    requestAnimationFrame(tick);
+  }
+
+  function update(dt) {
+    const bps = (game.song.tempo || 90) * (settings.tempo / 100) / 60;
+    const adv = dt * bps;
+    const notes = game.notes;
+    const last = notes[notes.length - 1];
+    const songEnd = last ? last.start + last.dur : 0;
+
+    if (game.demo) {
+      game.beat += adv;
+      while (game.demoIdx < notes.length && game.beat >= notes[game.demoIdx].start) {
+        const n = notes[game.demoIdx];
+        playTone(n.midi, Math.min(1.2, n.dur / bps * 0.9));
+        flashKey(n.midi, 'playing', Math.max(150, n.dur / bps * 900));
+        game.demoIdx++;
+        updateLyric();
+      }
+      if (game.beat > songEnd + 1) { resetGame(); }
+      return;
+    }
+
+    if (settings.wait) {
+      if (game.cur < notes.length) {
+        const target = notes[game.cur].start;
+        game.beat = Math.min(game.beat + adv, target);
+        game.waiting = game.beat >= target;
+      } else {
+        game.waiting = false;
+        game.beat += adv;
+      }
+    } else {
+      game.beat += adv;
+      while (game.cur < notes.length && game.beat > notes[game.cur].start + HIT_WINDOW) {
+        notes[game.cur].state = 'miss';
+        game.combo = 0;
+        game.cur++;
+        updateScore();
+        setTarget(game.cur < notes.length ? notes[game.cur].midi : null);
+        updateLyric();
+      }
+    }
+
+    if (game.cur >= notes.length && game.beat > songEnd + 0.5) finishSong();
+  }
+
+  function finishSong() {
+    game.playing = false;
+    game.finished = true;
+    updatePlayBtn();
+    const n = game.notes.length;
+    const hits = game.notes.filter(x => x.state === 'hit').length;
+    let stars;
+    if (settings.wait) stars = game.mistakes <= n * 0.15 ? 3 : game.mistakes <= n * 0.5 ? 2 : 1;
+    else stars = hits >= n * 0.9 ? 3 : hits >= n * 0.6 ? 2 : 1;
+    markPlayedToday();
+    praise(true);
+    const s = el.stage.getBoundingClientRect();
+    for (let i = 0; i < 6; i++) setTimeout(() => burst(Math.random() * s.width, s.height * (0.2 + Math.random() * 0.4), PC_COLORS[(i * 2) % 12]), i * 180);
+
+    if (game.part >= 0) {
+      // dohraný kousek
+      game.partsDone.add(game.part);
+      renderParts();
+      const last = game.part >= game.parts.length - 1;
+      showMessage(`<h2>Kousek ${game.part + 1} hotový!</h2>
+        <div class="stars">${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+        <p>Body: <b>${game.score}</b></p>
+        <button class="big-btn secondary" data-again>↺ Ještě jednou</button>
+        <button class="big-btn" data-next>${last ? '🎵 Teď celá písnička ▶' : '▶ Další kousek'}</button>`);
+      return;
+    }
+
+    const best = store.get('best', {});
+    const prev = best[game.song.id] || 0;
+    const isRecord = game.score > prev;
+    if (isRecord) { best[game.song.id] = game.score; store.set('best', best); }
+    const got = awardStickers(stars === 3);
+    const praiseTxt = ['Dobrá práce!', 'Výborně!', 'Jsi hvězda!'][stars - 1];
+    showMessage(`<h2>${praiseTxt}</h2>
+      <div class="stars">${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+      <p>Body: <b>${game.score}</b>${isRecord ? ' 🏆 nový rekord!' : ''}<br>
+      Trefené noty: ${hits} z ${n}</p>
+      ${got.length ? `<p>Nová nálepka${got.length > 1 ? ' a zlatá navíc' : ''}!<br>${got.map(g => `<span class="sticker-new">${g}</span>`).join(' ')}</p>` : ''}
+      <button class="big-btn" data-again>↺ Znovu</button>
+      <button class="big-btn secondary" data-back>🎵 Jiná písnička</button>`);
+  }
+
+  // ---------------------------------------------------------------- nálepky a série dní
+  const STICKERS = ['🐶', '🐱', '🐰', '🦊', '🐻', '🐼', '🐨', '🐯', '🦁', '🐮', '🐷', '🐸', '🐵', '🐔', '🐧', '🐦', '🦉', '🦄', '🐝', '🦋',
+    '🐞', '🐢', '🐙', '🐬', '🐳', '🦒', '🦓', '🐘', '🦔', '🐿️'];
+  const GOLD = ['🌟', '👑', '🏆', '💎', '🌈', '🎀', '🍭', '🎈', '🧸', '🎠'];
+  function awardStickers(threeStars) {
+    const have = store.get('stickers', []);
+    const got = [];
+    const pick = list => {
+      const free = list.filter(x => !have.includes(x));
+      if (!free.length) return;
+      const x = free[Math.floor(Math.random() * free.length)];
+      have.push(x); got.push(x);
+    };
+    pick(STICKERS);
+    if (threeStars) pick(GOLD);
+    store.set('stickers', have);
+    return got;
+  }
+  function renderAlbum() {
+    const have = store.get('stickers', []);
+    const all = STICKERS.map(x => [x, false]).concat(GOLD.map(x => [x, true]));
+    el.albumCount.textContent = `(${have.length} z ${all.length})`;
+    el.albumGrid.innerHTML = all.map(([x, gold]) => have.includes(x)
+      ? `<div class="sticker have${gold ? ' gold' : ''}">${x}</div>`
+      : `<div class="sticker locked">${gold ? '⭐' : '❔'}</div>`).join('');
+  }
+  function dayKey(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function markPlayedToday() {
+    const days = store.get('days', []);
+    const k = dayKey(new Date());
+    if (!days.includes(k)) { days.push(k); store.set('days', days.slice(-400)); }
+  }
+  function streakDays() {
+    const days = new Set(store.get('days', []));
+    const d = new Date();
+    if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);   // dnes ještě nehrála – počítej od včerejška
+    let n = 0;
+    while (days.has(dayKey(d))) { n++; d.setDate(d.getDate() - 1); }
+    return { n, today: days.has(dayKey(new Date())) };
+  }
+  function renderStreak() {
+    const { n, today } = streakDays();
+    const word = n === 1 ? 'den' : n < 5 ? 'dny' : 'dní';
+    if (!n) el.streak.textContent = '🔥 Zahraj si dnes a začni sérii!';
+    else el.streak.textContent = `🔥 Hraješ ${n} ${word} v řadě!` + (today ? ' ✓ dnes hotovo' : ' Zahraj si i dnes!');
+  }
+
+  // ---------------------------------------------------------------- hlasová pochvala
+  const PRAISE_WORDS = ['Výborně!', 'Super!', 'Jsi šikovná!', 'Skvělé!', 'Tak se mi to líbí!', 'Paráda!'];
+  function praise(big) {
+    if (!settings.voicePraise) return;
+    const recs = store.get('recordings', []);
+    if (recs.length) {
+      const a = new Audio(recs[Math.floor(Math.random() * recs.length)]);
+      a.onloadedmetadata = () => { suppressMicUntil = performance.now() + (a.duration || 2) * 1000 + 200; };
+      suppressMicUntil = performance.now() + 2500;
+      a.play().catch(() => {});
+      return;
+    }
+    if (!('speechSynthesis' in window)) return;
+    const u = new SpeechSynthesisUtterance(big ? 'Hotovo! ' + PRAISE_WORDS[Math.floor(Math.random() * PRAISE_WORDS.length)] : PRAISE_WORDS[Math.floor(Math.random() * PRAISE_WORDS.length)]);
+    u.lang = 'cs-CZ';
+    const v = speechSynthesis.getVoices().find(x => /^cs/i.test(x.lang));
+    if (!v) return;   // bez českého hlasu raději mlčet
+    u.voice = v;
+    u.rate = 1.05; u.pitch = 1.2;
+    suppressMicUntil = performance.now() + 1800;
+    u.onend = () => { suppressMicUntil = performance.now() + 150; };
+    speechSynthesis.speak(u);
+  }
+  if ('speechSynthesis' in window) speechSynthesis.getVoices();
+
+  function updateRecCount() { el.recCount.textContent = store.get('recordings', []).length; }
+  updateRecCount();
+  el.recordBtn.addEventListener('click', async () => {
+    if (!window.MediaRecorder || !navigator.mediaDevices) { alertSimple('Nahrávání tady nejde.'); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      const chunks = [];
+      rec.ondataavailable = e => chunks.push(e.data);
+      rec.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+        const fr = new FileReader();
+        fr.onload = () => {
+          const recs = store.get('recordings', []);
+          recs.push(fr.result);
+          store.set('recordings', recs.slice(-5));
+          updateRecCount();
+          showMessage(`<h2>🎙 Uloženo</h2><p>Pochvala se teď bude ozývat při hraní.</p>
+            <button class="big-btn secondary" data-playrec>▶ Přehrát</button> <button class="big-btn" data-close>OK</button>`);
+        };
+        fr.readAsDataURL(blob);
+      };
+      showMessage('<h2>🎙 Nahrávám…</h2><p>Řekni pochvalu, třeba „Výborně, Aničko!“</p><div class="calib-level"><div id="recBar"></div></div>');
+      rec.start();
+      let left = 25;
+      const t = setInterval(() => {
+        left--;
+        const bar = document.getElementById('recBar');
+        if (bar) bar.style.width = (100 - left * 4) + '%';
+        if (left <= 0) { clearInterval(t); rec.stop(); }
+      }, 100);
+    } catch (err) {
+      alertSimple('Mikrofon se nepodařilo zapnout.');
+    }
+  });
+  el.clearRecBtn.addEventListener('click', () => { store.set('recordings', []); updateRecCount(); });
+
+  // ---------------------------------------------------------------- kalibrace mikrofonu
+  let calibrating = false;
+  async function calibrate() {
+    if (calibrating) return;
+    calibrating = true;
+    try {
+      if (!detector.running) {
+        await detector.start(getAudio());
+        el.micBtn.textContent = '🎤 Mikrofon zapnutý';
+        el.micBtn.classList.add('mic-on');
+      }
+    } catch (err) {
+      calibrating = false;
+      showMessage(`<h2>🎤</h2><p>Mikrofon se nepodařilo zapnout.</p><button class="big-btn" data-close>OK</button>`);
+      return;
+    }
+    game.playing = false; updatePlayBtn();
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const collect = async (ms, barFn) => {
+      const vals = [];
+      const fn = rms => { vals.push(rms); if (barFn) barFn(rms); };
+      detector.on('level', fn);
+      await sleep(ms);
+      detector.listeners.level = detector.listeners.level.filter(f => f !== fn);
+      return vals;
+    };
+    const bar = rms => { const b = document.getElementById('calBar'); if (b) b.style.width = Math.min(100, Math.sqrt(rms / 0.2) * 100) + '%'; };
+    showMessage('<h2>🤫 Chvilku ticho…</h2><p>Poslouchám, jak je v pokoji ticho.</p><div class="calib-level"><div id="calBar"></div></div>');
+    const noise = await collect(1800, bar);
+    noise.sort((a, b) => a - b);
+    const noiseHi = noise[Math.floor(noise.length * 0.95)] || 0.001;
+    showMessage('<h2>🎹 Teď zahraj jednu klávesu</h2><p>Zmáčkni na keyboardu třeba C a nech ji znít.</p><div class="calib-level"><div id="calBar"></div></div>');
+    const play = await collect(4000, bar);
+    play.sort((a, b) => a - b);
+    const peak = play[Math.floor(play.length * 0.97)] || 0;
+    let thr;
+    if (peak < noiseHi * 2.5) {
+      calibrating = false;
+      showMessage(`<h2>🤔 Skoro nic jsem neslyšel</h2><p>Dej keyboard hlasitěji nebo blíž k tabletu a zkus to znovu.</p>
+        <button class="big-btn" data-calib>↺ Znovu</button> <button class="big-btn secondary" data-close>Zavřít</button>`);
+      return;
+    } else {
+      thr = Math.sqrt(noiseHi * 2 * peak * 0.25);
+      thr = Math.min(Math.max(thr, noiseHi * 1.8), peak * 0.4);
+      showMessage(`<h2>✅ Hotovo!</h2><p>Mikrofon je nastavený. Můžeme hrát!</p><button class="big-btn" data-close>▶ Jdeme na to</button>`);
+    }
+    // převod prahu na hodnotu posuvníku citlivosti (viz PitchDetector.rmsThreshold)
+    const sens = Math.log(thr / 0.05) / Math.log(0.08);
+    el.sensSlider.value = Math.round(Math.min(1, Math.max(0, sens)) * 100);
+    settings.calibrated = true;
+    saveSettings();
+    calibrating = false;
+    updateLyric();
+  }
+  el.calibBtn.addEventListener('click', calibrate);
+
+  // ---------------------------------------------------------------- kreslení padajících not
+  const fctx = el.fall.getContext('2d');
+  const xctx = el.fx.getContext('2d');
+  function resizeCanvases() {
+    const dpr = window.devicePixelRatio || 1;
+    [el.fall, el.fx].forEach(c => {
+      const r = c.getBoundingClientRect();
+      c.width = Math.max(1, Math.round(r.width * dpr));
+      c.height = Math.max(1, Math.round(r.height * dpr));
+    });
+  }
+  window.addEventListener('resize', resizeCanvases);
+
+  function roundRect(ctx, x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawFall() {
+    const dpr = window.devicePixelRatio || 1;
+    const W = el.fall.width / dpr, H = el.fall.height / dpr;
+    if (!W || !H) return;
+    fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fctx.clearRect(0, 0, W, H);
+    const stageRect = el.stage.getBoundingClientRect();
+    const fallRect = el.fall.getBoundingClientRect();
+    const offX = fallRect.left - stageRect.left;
+
+    // dráhy bílých kláves
+    for (let m = LOW; m <= HIGH; m++) {
+      if (!isWhite(m)) continue;
+      const c = keyCenter(m);
+      const x = c.x - c.w / 2 - offX;
+      fctx.fillStyle = (m % 2) ? '#ffffff06' : '#ffffff0c';
+      fctx.fillRect(x, 0, c.w, H);
+    }
+    if (targetKey !== null && !game.free) {
+      const c = keyCenter(targetKey);
+      const g = fctx.createLinearGradient(0, H, 0, 0);
+      g.addColorStop(0, colorOf(targetKey) + '55');
+      g.addColorStop(1, colorOf(targetKey) + '00');
+      fctx.fillStyle = g;
+      fctx.fillRect(c.x - c.w / 2 - offX, 0, c.w, H);
+    }
+
+    const hitY = H - 2;
+    // čára dopadu
+    fctx.fillStyle = game.waiting ? '#ffd84d' : '#ffffff55';
+    fctx.fillRect(0, hitY - 2, W, 4);
+
+    if (game.free || !game.notes.length) return;
+    const ppb = Math.max(55, H / 6);   // pixelů na dobu
+
+    for (let i = 0; i < game.notes.length; i++) {
+      const n = game.notes[i];
+      const yBottom = hitY - (n.start - game.beat) * ppb;
+      const h = n.dur * ppb - 4;
+      const yTop = yBottom - h;
+      if (yTop > H || yBottom < 0) continue;
+      const m = foldIntoRange(n.midi);
+      const c = keyCenter(m);
+      if (!c) continue;
+      const w = isWhite(m) ? c.w * 0.78 : c.w * 0.9;
+      const x = c.x - w / 2 - offX;
+      let fill = colorOf(m);
+      fctx.globalAlpha = 1;
+      if (n.state === 'hit') fctx.globalAlpha = 0.25;
+      if (n.state === 'miss') { fill = '#777'; fctx.globalAlpha = 0.6; }
+      const isCur = i === game.cur && !game.demo;
+      if (isCur) { fctx.shadowColor = fill; fctx.shadowBlur = 25; }
+      roundRect(fctx, x, yTop, w, h, 12);
+      fctx.fillStyle = fill;
+      fctx.fill();
+      fctx.shadowBlur = 0;
+      fctx.lineWidth = isCur ? 4 : 2;
+      fctx.strokeStyle = isCur ? '#fff' : '#0005';
+      fctx.stroke();
+      // jméno tónu
+      const fs = Math.min(w * 0.55, 34);
+      if (h > fs * 0.9) {
+        fctx.fillStyle = '#fff';
+        fctx.font = `bold ${fs}px "Comic Sans MS", sans-serif`;
+        fctx.textAlign = 'center';
+        fctx.textBaseline = 'bottom';
+        fctx.shadowColor = '#0008'; fctx.shadowBlur = 4;
+        fctx.fillText(noteName(m), x + w / 2, yBottom - 6);
+        fctx.shadowBlur = 0;
+      }
+      if (settings.showFingers && n.finger && h > fs * 2.1) {
+        const r = Math.min(13, w * 0.28);
+        const cy = yTop + r + 5;
+        fctx.beginPath(); fctx.arc(x + w / 2, cy, r, 0, Math.PI * 2);
+        fctx.fillStyle = '#fff'; fctx.fill();
+        fctx.fillStyle = '#333';
+        fctx.font = `bold ${Math.round(r * 1.4)}px "Comic Sans MS", sans-serif`;
+        fctx.textAlign = 'center'; fctx.textBaseline = 'middle';
+        fctx.fillText(n.finger, x + w / 2, cy + 1);
+      }
+      fctx.globalAlpha = 1;
+    }
+
+    if (game.waiting && game.playing && !game.demo) {
+      fctx.fillStyle = '#ffd84d';
+      fctx.font = 'bold 22px "Comic Sans MS", sans-serif';
+      fctx.textAlign = 'left';
+      fctx.textBaseline = 'bottom';
+      const tn = game.notes[game.cur];
+      fctx.fillText('Zahraj ' + noteName(tn.midi) + (settings.showFingers && tn.finger ? ` prstem ${tn.finger}` : '') + ' 👇', 14, hitY - 10);
+    }
+  }
+
+  // ---------------------------------------------------------------- hvězdičky
+  const particles = [];
+  function burst(x, y, color, label) {
+    for (let i = 0; i < 16; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.3;
+      const sp = 150 + Math.random() * 280;
+      particles.push({
+        x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, decay: 0.8 + Math.random() * 0.6,
+        size: 8 + Math.random() * 12, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 8,
+        color: Math.random() < 0.4 ? '#ffe14d' : color
+      });
+    }
+    if (label) particles.push({ x, y: y - 20, vx: 0, vy: -90, life: 1, decay: 0.9, text: label, color: '#fff' });
+  }
+  function drawStar(ctx, x, y, r, rot) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 ? r * 0.45 : r;
+      const a = rot + i * Math.PI / 5;
+      ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    ctx.closePath();
+  }
+  function drawFx(dt) {
+    const dpr = window.devicePixelRatio || 1;
+    xctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    xctx.clearRect(0, 0, el.fx.width / dpr, el.fx.height / dpr);
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= p.decay * dt;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      xctx.globalAlpha = Math.max(0, p.life);
+      if (p.text) {
+        xctx.font = 'bold 30px "Comic Sans MS", sans-serif';
+        xctx.textAlign = 'center';
+        xctx.fillStyle = p.color;
+        xctx.strokeStyle = '#0008'; xctx.lineWidth = 4;
+        xctx.strokeText(p.text, p.x, p.y);
+        xctx.fillText(p.text, p.x, p.y);
+      } else {
+        p.vy += 500 * dt;
+        p.rot += p.vr * dt;
+        drawStar(xctx, p.x, p.y, p.size, p.rot);
+        xctx.fillStyle = p.color;
+        xctx.fill();
+      }
+    }
+    xctx.globalAlpha = 1;
+  }
+
+  // ---------------------------------------------------------------- zprávy, obrazovky
+  function showMessage(html) { el.message.innerHTML = html; el.message.classList.remove('hidden'); }
+  function hideMessage() { el.message.classList.add('hidden'); }
+  el.message.addEventListener('click', e => {
+    if (e.target.closest('[data-again]')) { resetGame(); togglePlay(); }
+    else if (e.target.closest('[data-back]')) goMenu();
+    else if (e.target.closest('[data-close]')) hideMessage();
+    else if (e.target.closest('[data-calib]')) calibrate();
+    else if (e.target.closest('[data-playrec]')) { const r = store.get('recordings', []); if (r.length) new Audio(r[r.length - 1]).play(); }
+    else if (e.target.closest('[data-next]')) {
+      const next = game.part + 1;
+      selectPart(next < game.parts.length ? next : -1);
+      togglePlay();
+    }
+  });
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function switchScreen(name) {
+    el.menu.classList.toggle('active', name === 'menu');
+    el.album.classList.toggle('active', name === 'album');
+    el.game.classList.toggle('active', name === 'game');
+    if (name === 'game') requestAnimationFrame(resizeCanvases);
+  }
+  function goMenu() {
+    game.playing = false; game.demo = false;
+    setTarget(null);
+    renderMenu();
+    switchScreen('menu');
+  }
+
+  function renderMenu() {
+    renderStreak();
+    const songs = allSongs();
+    const best = store.get('best', {});
+    const levels = { 1: 'Lehké', 2: 'Střední', 3: 'Těžší' };
+    el.songList.innerHTML = '';
+    [1, 2, 3].forEach(lv => {
+      const list = songs.filter(s => (Math.min(3, Math.max(1, s.obtiznost || 1))) === lv);
+      if (!list.length) return;
+      const g = document.createElement('div');
+      g.className = 'level-group';
+      g.innerHTML = `<h2>${'⭐'.repeat(lv)} ${levels[lv]}</h2><div class="level-songs"></div>`;
+      const box = g.querySelector('.level-songs');
+      list.forEach(s => {
+        const b = document.createElement('button');
+        b.className = 'song-card lvl-' + lv;
+        const cnt = (s.noty || []).length;
+        b.innerHTML = `<span>${escapeHtml(s.nazev || s.id)}</span>
+          <span class="meta">${cnt} not</span>
+          ${best[s.id] ? `<span class="best">🏆 ${best[s.id]} bodů</span>` : ''}`;
+        b.addEventListener('click', () => { getAudio(); openSong(s); });
+        box.appendChild(b);
+      });
+      el.songList.appendChild(g);
+    });
+  }
+
+  // načtení dalších písniček ze souboru
+  el.fileInput.addEventListener('change', async () => {
+    const f = el.fileInput.files[0];
+    if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      let list = Array.isArray(data) ? data : (Array.isArray(data.pisnicky) ? data.pisnicky : [data]);
+      list = list.filter(s => s && Array.isArray(s.noty) && s.noty.length);
+      list.forEach(s => { if (!s.id) s.id = 'vlastni-' + Math.random().toString(36).slice(2, 8); });
+      if (!list.length) throw new Error('V souboru nejsou žádné písničky s polem "noty".');
+      const extra = store.get('extraSongs', []).filter(s => !list.some(n => n.id === s.id));
+      store.set('extraSongs', extra.concat(list));
+      renderMenu();
+      alertSimple(`Přidáno písniček: ${list.length}`);
+    } catch (err) {
+      alertSimple('Soubor se nepodařilo načíst: ' + err.message);
+    }
+    el.fileInput.value = '';
+  });
+  function alertSimple(t) {
+    const d = document.createElement('div');
+    d.className = 'message';
+    d.style.top = '80%';
+    d.textContent = t;
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 2500);
+  }
+
+  // ---------------------------------------------------------------- tlačítka
+  el.playBtn.addEventListener('click', togglePlay);
+  el.restartBtn.addEventListener('click', () => { resetGame(); });
+  el.listenBtn.addEventListener('click', startDemo);
+  el.backBtn.addEventListener('click', goMenu);
+  el.freePlayBtn.addEventListener('click', () => { getAudio(); openFreePlay(); });
+  el.albumBtn.addEventListener('click', () => { renderAlbum(); switchScreen('album'); });
+  el.albumBackBtn.addEventListener('click', goMenu);
+
+  renderMenu();
+  requestAnimationFrame(tick);
+
+  // pro testování z konzole
+  window.__kb = { game, parseNote, onPlayedNote, detector };
+})();

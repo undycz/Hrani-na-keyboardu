@@ -1,0 +1,38 @@
+# Hrajeme na keyboard 🎹
+
+Lokální webová aplikace pro výuku hry na keyboard. Funguje bez internetu.
+
+## Spuštění
+1. Stáhni celou složku `keyboard-app` (soubory musí být spolu). Online verze s mikrofonem: https://undycz.github.io/Hrani-na-keyboardu/
+2. Otevři `index.html` v Chrome nebo Edge (dvojklik).
+3. Vyber písničku → **🎤 Zapnout mikrofon** → povol mikrofon → **▶ Hrát**.
+
+Tip: keyboard postav blízko počítače a ztlum ostatní zvuky. Když mikrofon reaguje moc / málo,
+otevři ⚙ a posuň **Citlivost mikrofonu** (zelený proužek má při hraní přeskočit žlutou čárku).
+
+## Co aplikace umí
+- Klaviatura C4–C6, barevné klávesy, české názvy (C D E F G A H; černé Cis, Dis, Fis, Gis, B).
+- Rozpoznávání tónu z mikrofonu (autokorelační metoda YIN), okénko „Slyším" ukazuje zahraný tón.
+- Padající noty; **Čekej na správný tón** (v ⚙, zapnuto) = písnička počká, dokud dítě netrefí klávesu.
+  Po vypnutí běží písnička v tempu a hodnotí se trefa do rytmu.
+- Klávesa, kterou má zahrát = pulzuje ve své barvě + 👇. Právě znějící klávesa = světle modrá.
+- Za správný tón hvězdičky a body, série (×3 🔥) přidává bonus, na konci 1–3 hvězdy a rekord.
+- **👂 Poslechnout** přehraje melodii, **Volné hraní** = jen klaviatura a hvězdičky.
+- „Nezáleží na oktávě" (zapnuto) – počítá se tón bez ohledu na to, ve které oktávě se hraje.
+- Bez mikrofonu se dá hrát myší/prstem na obrazovce nebo klávesnicí počítače
+  (A S D F G H J K L = C D E F G A H C D, mezerník = hrát/pauza).
+
+- **🎯 Nastavit mikrofon** (v ⚙, poprvé se spustí samo): chvilku ticha, pak jedna klávesa – citlivost se nastaví sama.
+- **Prstoklad**: na padajících notách a na klávese je číslo prstu (1 = palec … 5 = malíček), na začátku nápověda, kam položit palec.
+  Dopočítává se automaticky, nebo ho zapiš k notě jako `"prst": 3`.
+- **Učení po kouscích**: písnička se sama rozdělí podle řádků textu; po dohrání kousku jde tlačítkem na další, nakonec celá.
+- **Nálepky a série**: za každou dohranou celou písničku nálepka do alba (📒 v menu), za 3 hvězdy zlatá navíc. V menu se ukazuje, kolik dní v řadě se hraje.
+- **Hlasová pochvala**: v ⚙ „🎙 Nahrát pochvalu“ (až 5 nahrávek, přehrávají se náhodně každých 8 správných tónů a na konci).
+  Bez nahrávky použije český hlas prohlížeče, pokud ho zařízení má.
+
+## Přidání písničky
+Písničky jsou v `pisnicky.js` – obsah za `window.PISNICKY =` je čistý JSON, popis polí je
+v komentáři na začátku souboru. Stačí zkopírovat jeden blok a upravit ho.
+
+Druhá možnost: v menu **📂 Přidat písničky (.json)** a vybrat soubor s jednou písničkou
+nebo seznamem písniček ve stejném formátu (uloží se v prohlížeči).

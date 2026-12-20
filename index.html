@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hrajeme na keyboard</title>
+  <meta name="claude:search" content="Dětská hra pro výuku keyboardu a klavíru s padajícími notami ve stylu Synthesia. Barevná klaviatura C4 až C6 s českými názvy tónů, české lidové písničky podle obtížnosti, hvězdičky a body za správné tóny. Piano tutor, keyboard lessons for kids.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- ÚVODNÍ OBRAZOVKA: výběr písničky -->
+  <section id="menu" class="screen active">
+    <h1>🎹 Hrajeme na keyboard</h1>
+    <p class="subtitle">Vyber si písničku</p>
+    <div id="streak" class="streak"></div>
+    <div id="songList"></div>
+    <div class="menu-bottom">
+      <button id="albumBtn" class="big-btn">📒 Moje nálepky</button>
+      <button id="freePlayBtn" class="big-btn secondary">🎵 Volné hraní</button>
+      <label class="big-btn secondary file-btn" title="Načíst další písničky ze souboru .json">
+        📂 Přidat písničky (.json)
+        <input type="file" id="fileInput" accept=".json,application/json" hidden>
+      </label>
+    </div>
+  </section>
+
+  <!-- ALBUM NÁLEPEK -->
+  <section id="album" class="screen">
+    <header class="topbar">
+      <button id="albumBackBtn" class="icon-btn" title="Zpět">⬅</button>
+      <div class="song-title">📒 Moje nálepky <span id="albumCount"></span></div>
+    </header>
+    <p class="album-hint">Za každou dohranou celou písničku dostaneš novou nálepku. Za 3 hvězdy navíc zlatou!</p>
+    <div id="albumGrid" class="album-grid"></div>
+  </section>
+
+  <!-- HERNÍ OBRAZOVKA -->
+  <section id="game" class="screen">
+    <header class="topbar">
+      <button id="backBtn" class="icon-btn" title="Zpět na písničky">⬅</button>
+      <div class="song-title" id="songTitle">Písnička</div>
+      <div class="score-box">
+        <span class="star-icon">⭐</span><span id="score">0</span>
+        <span id="combo" class="combo"></span>
+      </div>
+      <div class="controls">
+        <button id="micBtn" class="pill" title="Zapnout mikrofon">🎤 Zapnout mikrofon</button>
+        <button id="playBtn" class="pill primary">▶ Hrát</button>
+        <button id="restartBtn" class="pill" title="Od začátku">↺</button>
+        <button id="listenBtn" class="pill" title="Poslechnout si písničku">👂 Poslechnout</button>
+        <button id="settingsBtn" class="pill" title="Nastavení">⚙</button>
+      </div>
+    </header>
+
+    <div id="parts" class="parts"></div>
+
+    <div id="settings" class="settings hidden">
+      <label><input type="checkbox" id="waitMode" checked> Čekej na správný tón</label>
+      <label><input type="checkbox" id="ignoreOctave" checked> Nezáleží na oktávě</label>
+      <label><input type="checkbox" id="keySound" checked> Zvuk virtuální klaviatury</label>
+      <label><input type="checkbox" id="showFingers" checked> Ukazovat prsty</label>
+      <label><input type="checkbox" id="voicePraise" checked> Hlasová pochvala</label>
+      <button id="recordBtn" class="pill" type="button">🎙 Nahrát pochvalu</button>
+      <button id="clearRecBtn" class="pill" type="button">🗑 Smazat nahrávky (<span id="recCount">0</span>)</button>
+      <label>Rychlost <input type="range" id="tempoSlider" min="40" max="150" value="80"> <span id="tempoVal">80 %</span></label>
+      <label>Citlivost mikrofonu <input type="range" id="sensSlider" min="0" max="100" value="55"></label>
+      <div class="meter"><div id="meterBar"></div><div id="meterThr"></div></div>
+      <button id="calibBtn" class="pill primary" type="button">🎯 Nastavit mikrofon</button>
+    </div>
+
+    <div id="stage" class="stage">
+      <canvas id="fallCanvas"></canvas>
+      <div id="hearing" class="hearing">
+        <div class="hearing-label">Slyším</div>
+        <div id="hearingNote" class="hearing-note">–</div>
+      </div>
+      <div id="lyric" class="lyric"></div>
+      <div id="message" class="message hidden"></div>
+      <div id="keyboard" class="keyboard"></div>
+      <canvas id="fxCanvas"></canvas>
+    </div>
+  </section>
+
+  <script src="pisnicky.js"></script>
+  <script src="pitch.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

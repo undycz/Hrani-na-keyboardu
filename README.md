@@ -33,6 +33,9 @@ otevři ⚙ a posuň **Citlivost mikrofonu** (zelený proužek má při hraní p
 - **Hlasová pochvala**: v ⚙ „🎙 Nahrát pochvalu“ (až 5 nahrávek, přehrávají se náhodně každých 8 správných tónů a na konci).
   Bez nahrávky použije český hlas prohlížeče, pokud ho zařízení má.
 
+- **Vzhled:** liška, která skáče radostí, povzbuzuje a na konci tancuje; témata pozadí (Noc, Vesmír, Moře,
+  Louka, Zima) v menu; lesklé noty, záře klávesy při trefě, konfety na konci.
+- **👶 Jednoduchý pohled** (v menu nebo v ⚙): schová tlačítka pro rodiče a zvětší písmena.
 - **Hry na sluch** (v menu):
   - 🎧 **Poznej tón** – aplikace zahraje tón, dítě najde klávesu. Začíná se třemi klávesami (C D E), po 3 správných se přidá další.
   - 🦜 **Zopakuj po mně** – aplikace zahraje krátkou melodii (od 2 tónů), dítě ji zopakuje. Po 3 úspěších o tón delší.

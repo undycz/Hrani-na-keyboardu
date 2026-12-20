@@ -124,16 +124,18 @@
     clearRecBtn: $('clearRecBtn'), recCount: $('recCount'), calibBtn: $('calibBtn'), parts: $('parts'),
     album: $('album'), albumBtn: $('albumBtn'), albumBackBtn: $('albumBackBtn'), albumGrid: $('albumGrid'),
     albumCount: $('albumCount'), streak: $('streak'),
-    earGuessBtn: $('earGuessBtn'), modeBtn: $('modeBtn'), metronome: $('metronome'), earEchoBtn: $('earEchoBtn'), replayBtn: $('replayBtn')
+    earGuessBtn: $('earGuessBtn'), themePick: $('themePick'), kidMenu: $('kidMenu'), kidMode: $('kidMode'), showMascot: $('showMascot'), modeBtn: $('modeBtn'), metronome: $('metronome'), earEchoBtn: $('earEchoBtn'), replayBtn: $('replayBtn')
   };
 
   // ---------------------------------------------------------------- nastavení
-  const settings = Object.assign({ wait: true, ignoreOctave: true, keySound: true, tempo: 70, sens: 55, showFingers: true, voicePraise: true, calibrated: false, metronome: true }, store.get('settings', {}));
+  const settings = Object.assign({ wait: true, ignoreOctave: true, keySound: true, tempo: 70, sens: 55, showFingers: true, voicePraise: true, calibrated: false, metronome: true, theme: 'noc', kid: false, mascot: true }, store.get('settings', {}));
   el.waitMode.checked = settings.wait;
   el.ignoreOctave.checked = settings.ignoreOctave;
   el.keySound.checked = settings.keySound;
   el.showFingers.checked = settings.showFingers;
   el.metronome.checked = settings.metronome;
+  el.kidMode.checked = el.kidMenu.checked = settings.kid;
+  el.showMascot.checked = settings.mascot;
   el.voicePraise.checked = settings.voicePraise;
   el.tempoSlider.value = settings.tempo;
   el.tempoVal.textContent = settings.tempo + ' %';
@@ -144,6 +146,9 @@
     settings.keySound = el.keySound.checked;
     settings.showFingers = el.showFingers.checked;
     settings.metronome = el.metronome.checked;
+    settings.kid = el.kidMode.checked;
+    settings.mascot = el.showMascot.checked;
+    applyLook();
     updateModeBtn();
     settings.voicePraise = el.voicePraise.checked;
     const oldT = targetKey; targetKey = null; setTarget(oldT);
@@ -516,6 +521,7 @@
       } else if (!match && game.beat >= target.start - EARLY_WINDOW) {
         game.mistakes++; game.combo = 0; updateScore();
         flashKey(shown, 'wrong');
+        Mascot.sad(Math.random() < 0.4 ? 'Skoro! Zkus to znovu 💪' : '');
       }
     } else {
       const diff = Math.abs(game.beat - target.start);
@@ -524,6 +530,7 @@
       } else if (diff <= HIT_WINDOW) {
         game.mistakes++; game.combo = 0; updateScore();
         flashKey(shown, 'wrong');
+        Mascot.sad(Math.random() < 0.4 ? 'Skoro! Zkus to znovu 💪' : '');
       }
     }
   }
@@ -618,10 +625,13 @@
     setTarget(game.cur < game.notes.length ? game.notes[game.cur].midi : null);
     updateLyric();
     if (game.combo > 0 && game.combo % 8 === 0 && game.cur < game.notes.length) praise();
+    Mascot.happy();
+    if (game.combo === 5 || game.combo === 10 || game.combo === 20) Mascot.say(['Super!', 'Paráda!', 'Jsi hvězda! ⭐'][Math.floor(Math.random() * 3)]);
   }
 
   function freePlayFx(midi) {
     const m = foldIntoRange(midi);
+    if (Math.random() < 0.3) Mascot.happy();
     const c = keyCenter(m);
     if (c) burst(c.x, c.y - 10, colorOf(m), noteName(m));
     game.score++;
@@ -653,8 +663,10 @@
   }
 
   // ---------------------------------------------------------------- hlavní smyčka
+  let frameDt = 0;
   function tick(ts) {
     const dt = game.lastTs ? Math.min(0.1, (ts - game.lastTs) / 1000) : 0;
+    frameDt = dt;
     game.lastTs = ts;
     if (el.game.classList.contains('active')) {
       if (game.playing && !game.free) update(dt);
@@ -688,7 +700,14 @@
       if (game.cur < notes.length) {
         const target = notes[game.cur].start;
         game.beat = Math.min(game.beat + adv, target);
+        const wasWaiting = game.waiting;
         game.waiting = game.beat >= target;
+        if (game.waiting && !wasWaiting) game.waitStart = performance.now();
+        if (game.waiting && game.waitStart && performance.now() - game.waitStart > 6000) {
+          game.waitStart = performance.now();
+          const tn = notes[game.cur];
+          Mascot.say(`Najdi ${noteName(tn.midi)}! 👇` + (settings.showFingers && tn.finger ? ` (prst ${tn.finger})` : ''), 2500);
+        }
       } else {
         game.waiting = false;
         game.beat += adv;
@@ -726,6 +745,8 @@
     else stars = hits >= n * 0.9 ? 3 : hits >= n * 0.6 ? 2 : 1;
     markPlayedToday();
     praise(true);
+    confetti();
+    Mascot.party(['Hurá! 🎉', 'Tys to dokázala! 🎉', 'Bravo! 👏'][Math.floor(Math.random() * 3)]);
     const s = el.stage.getBoundingClientRect();
     for (let i = 0; i < 6; i++) setTimeout(() => burst(Math.random() * s.width, s.height * (0.2 + Math.random() * 0.4), PC_COLORS[(i * 2) % 12]), i * 180);
 
@@ -952,7 +973,7 @@
     const W = el.fall.width / dpr, H = el.fall.height / dpr;
     if (!W || !H) return;
     fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    fctx.clearRect(0, 0, W, H);
+    const theme = Vzhled.drawBackground(fctx, W, H, frameDt, settings.theme);
     const stageRect = el.stage.getBoundingClientRect();
     const fallRect = el.fall.getBoundingClientRect();
     const offX = fallRect.left - stageRect.left;
@@ -962,7 +983,7 @@
       if (!isWhite(m)) continue;
       const c = keyCenter(m);
       const x = c.x - c.w / 2 - offX;
-      fctx.fillStyle = (m % 2) ? '#ffffff06' : '#ffffff0c';
+      fctx.fillStyle = theme.lane + ((m % 2) ? '08' : '10');
       fctx.fillRect(x, 0, c.w, H);
     }
     if (targetKey !== null && !game.free) {
@@ -1007,8 +1028,29 @@
       if (active) fctx.globalAlpha = 1;
       if (isCur) { fctx.shadowColor = active ? (isHeld(n) ? '#2ecc71' : '#ff9f1a') : fill; fctx.shadowBlur = 25; }
       roundRect(fctx, x, yTop, w, h, 12);
-      fctx.fillStyle = fill;
+      if (n.state === 'miss') fctx.fillStyle = fill;
+      else {
+        const gr = fctx.createLinearGradient(x, 0, x + w, 0);
+        gr.addColorStop(0, lighten(fill, 0.35));
+        gr.addColorStop(0.55, fill);
+        gr.addColorStop(1, fill);
+        fctx.fillStyle = gr;
+      }
       fctx.fill();
+      // lesk
+      if (h > 16) {
+        fctx.save();
+        fctx.globalAlpha *= 0.35;
+        roundRect(fctx, x + 5, yTop + 4, Math.max(4, w * 0.18), h - 8, 6);
+        fctx.fillStyle = '#fff';
+        fctx.fill();
+        fctx.restore();
+      }
+      // třpytivá stopa za notou, na kterou se čeká
+      if (isCur && n.state === 'pending' && yBottom > 0 && Math.random() < 0.25) {
+        particles.push({ x: x + Math.random() * w + offX, y: yTop, vx: (Math.random() - 0.5) * 20, vy: -30 - Math.random() * 30,
+          life: 0.7, decay: 1.2, size: 2 + Math.random() * 3, rot: 0, vr: 2, color: Math.random() < 0.5 ? '#fff' : lighten(fill, 0.5), nograv: true });
+      }
       fctx.shadowBlur = 0;
       fctx.lineWidth = isCur ? 4 : 2;
       fctx.strokeStyle = active ? (isHeld(n) ? '#2ecc71' : '#ff9f1a') : isCur ? '#fff' : '#0005';
@@ -1025,7 +1067,7 @@
         }
       }
       // jméno tónu
-      const fs = Math.min(w * 0.55, 34);
+      const fs = Math.min(w * 0.55, settings.kid ? 44 : 34);
       if (h > fs * 0.9) {
         fctx.fillStyle = '#fff';
         fctx.font = `bold ${fs}px "Comic Sans MS", sans-serif`;
@@ -1072,6 +1114,15 @@
     }
     if (label) particles.push({ x, y: y - 20, vx: 0, vy: -90, life: 1, decay: 0.9, text: label, color: '#fff' });
   }
+  function confetti() {
+    const s = el.stage.getBoundingClientRect();
+    const cols = Object.values(PC_COLORS);
+    for (let i = 0; i < 140; i++) {
+      particles.push({ x: Math.random() * s.width, y: -20 - Math.random() * s.height * 0.5, vx: (Math.random() - 0.5) * 60, vy: 60 + Math.random() * 120,
+        life: 1, decay: 0.22 + Math.random() * 0.1, size: 8 + Math.random() * 8, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 10,
+        color: cols[Math.floor(Math.random() * cols.length)], conf: true });
+    }
+  }
   function drawStar(ctx, x, y, r, rot) {
     ctx.beginPath();
     for (let i = 0; i < 10; i++) {
@@ -1099,11 +1150,17 @@
         xctx.strokeText(p.text, p.x, p.y);
         xctx.fillText(p.text, p.x, p.y);
       } else {
-        p.vy += 500 * dt;
+        if (!p.nograv) p.vy += (p.conf ? 120 : 500) * dt;
         p.rot += p.vr * dt;
-        drawStar(xctx, p.x, p.y, p.size, p.rot);
-        xctx.fillStyle = p.color;
-        xctx.fill();
+        if (p.conf) {
+          xctx.save(); xctx.translate(p.x, p.y); xctx.rotate(p.rot);
+          xctx.fillStyle = p.color; xctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+          xctx.restore();
+        } else {
+          drawStar(xctx, p.x, p.y, p.size, p.rot);
+          xctx.fillStyle = p.color;
+          xctx.fill();
+        }
       }
     }
     xctx.globalAlpha = 1;
@@ -1292,6 +1349,7 @@
       const c = keyCenter(shown);
       if (c) burst(c.x, c.y - 10, colorOf(shown), '+' + pts);
       if (game.combo % 5 === 0) praise();
+      Mascot.happy();
       if (ear.streak >= 3) {
         ear.streak = 0;
         const max = ear.kind === 'guess' ? EAR_POOL.length : 8;
@@ -1308,6 +1366,7 @@
       game.combo = 0; ear.streak = 0;
       updateScore();
       flashKey(shown, 'wrong');
+      Mascot.sad();
       ear.pos = 0;
       earSay(ear.kind === 'guess' ? 'Skoro! Poslouchej ještě jednou 👂' : 'Skoro! Poslouchej ještě jednou a zkus to znovu 👂');
       setTimeout(playEarTarget, 700);
@@ -1348,6 +1407,32 @@
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
+
+  // ---------------------------------------------------------------- vzhled: téma, maskot, jednoduchý pohled
+  const Mascot = Vzhled.Mascot;
+  Mascot.mount(el.stage);
+  function applyLook() {
+    document.body.classList.toggle('kid', !!settings.kid);
+    el.kidMode.checked = el.kidMenu.checked = !!settings.kid;
+    Mascot.show(settings.mascot);
+    renderThemePick();
+  }
+  function renderThemePick() {
+    el.themePick.innerHTML = Object.entries(Vzhled.THEMES).map(([k, v]) =>
+      `<button data-theme="${k}" class="${settings.theme === k ? 'sel' : ''}">${v.nazev}</button>`).join('');
+  }
+  el.themePick.addEventListener('click', e => {
+    const b = e.target.closest('[data-theme]');
+    if (!b) return;
+    settings.theme = b.dataset.theme;
+    store.set('settings', settings);
+    renderThemePick();
+  });
+  el.kidMenu.addEventListener('change', () => {
+    el.kidMode.checked = el.kidMenu.checked;
+    saveSettings();
+  });
+  applyLook();
 
   updateModeBtn();
   renderMenu();

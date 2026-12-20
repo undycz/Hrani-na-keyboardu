@@ -21,6 +21,10 @@
     <h1>🎹 Hrajeme na keyboard</h1>
     <p class="subtitle">Vyber si písničku</p>
     <div id="streak" class="streak"></div>
+    <div class="menu-opts">
+      <div id="themePick" class="theme-pick"></div>
+      <label class="kid-toggle"><input type="checkbox" id="kidMenu"> 👶 Jednoduchý pohled</label>
+    </div>
     <div id="songList"></div>
     <div class="menu-bottom">
       <button id="albumBtn" class="big-btn">📒 Moje nálepky</button>
@@ -74,6 +78,8 @@
       <label><input type="checkbox" id="ignoreOctave" checked> Nezáleží na oktávě</label>
       <label><input type="checkbox" id="keySound" checked> Zvuk virtuální klaviatury</label>
       <label><input type="checkbox" id="showFingers" checked> Ukazovat prsty</label>
+      <label><input type="checkbox" id="kidMode"> 👶 Jednoduchý pohled</label>
+      <label><input type="checkbox" id="showMascot" checked> 🦊 Liška</label>
       <label><input type="checkbox" id="voicePraise" checked> Hlasová pochvala</label>
       <button id="recordBtn" class="pill" type="button">🎙 Nahrát pochvalu</button>
       <button id="clearRecBtn" class="pill" type="button">🗑 Smazat nahrávky (<span id="recCount">0</span>)</button>
@@ -98,6 +104,7 @@
 
   <script src="pisnicky.js"></script>
   <script src="pitch.js"></script>
+  <script src="vzhled.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

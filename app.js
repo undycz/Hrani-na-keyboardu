@@ -1059,6 +1059,38 @@
   el.albumBtn.addEventListener('click', () => { renderAlbum(); switchScreen('album'); });
   el.albumBackBtn.addEventListener('click', goMenu);
 
+  // ---------------------------------------------------------------- celá obrazovka a instalace
+  // Prohlížeč nedovolí zapnout celou obrazovku sám od sebe – zapne se při prvním dotyku.
+  const fsEl = document.documentElement;
+  const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const standalone = () => matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone;
+  function enterFs() {
+    if (isFs() || standalone()) return;
+    const req = fsEl.requestFullscreen || fsEl.webkitRequestFullscreen;
+    if (!req) return;
+    try {
+      const p = req.call(fsEl, { navigationUI: 'hide' });
+      if (p && p.then) p.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* nic */ } }).catch(() => {});
+    } catch (e) { /* nic */ }
+  }
+  function toggleFs() {
+    if (isFs()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else enterFs();
+  }
+  document.querySelectorAll('.fsBtn').forEach(b => {
+    b.addEventListener('click', e => { e.stopPropagation(); toggleFs(); });
+    if (!(fsEl.requestFullscreen || fsEl.webkitRequestFullscreen) || standalone()) b.style.display = 'none';
+  });
+  let autoFsDone = false;
+  window.addEventListener('pointerup', e => {
+    if (autoFsDone || (e.target.closest && e.target.closest('.fsBtn'))) return;
+    autoFsDone = true;
+    enterFs();
+  }, true);
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
   renderMenu();
   requestAnimationFrame(tick);
 

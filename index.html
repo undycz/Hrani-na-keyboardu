@@ -6,6 +6,14 @@
   <title>Hrajeme na keyboard</title>
   <meta name="claude:search" content="Dětská hra pro výuku keyboardu a klavíru s padajícími notami ve stylu Synthesia. Barevná klaviatura C4 až C6 s českými názvy tónů, české lidové písničky podle obtížnosti, hvězdičky a body za správné tóny. Piano tutor, keyboard lessons for kids.">
   <link rel="stylesheet" href="styles.css">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="theme-color" content="#1b1535">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Keyboard">
 </head>
 <body>
   <!-- ÚVODNÍ OBRAZOVKA: výběr písničky -->
@@ -16,6 +24,7 @@
     <div id="songList"></div>
     <div class="menu-bottom">
       <button id="albumBtn" class="big-btn">📒 Moje nálepky</button>
+      <button class="big-btn secondary fsBtn">⛶ Celá obrazovka</button>
       <button id="freePlayBtn" class="big-btn secondary">🎵 Volné hraní</button>
       <label class="big-btn secondary file-btn" title="Načíst další písničky ze souboru .json">
         📂 Přidat písničky (.json)
@@ -49,6 +58,7 @@
         <button id="restartBtn" class="pill" title="Od začátku">↺</button>
         <button id="listenBtn" class="pill" title="Poslechnout si písničku">👂 Poslechnout</button>
         <button id="settingsBtn" class="pill" title="Nastavení">⚙</button>
+        <button class="pill fsBtn" title="Celá obrazovka">⛶</button>
       </div>
     </header>
 

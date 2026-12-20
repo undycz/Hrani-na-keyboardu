@@ -30,6 +30,13 @@ otevři ⚙ a posuň **Citlivost mikrofonu** (zelený proužek má při hraní p
 - **Hlasová pochvala**: v ⚙ „🎙 Nahrát pochvalu“ (až 5 nahrávek, přehrávají se náhodně každých 8 správných tónů a na konci).
   Bez nahrávky použije český hlas prohlížeče, pokud ho zařízení má.
 
+## Celá obrazovka a instalace na tablet
+Prohlížeč nedovolí webu zapnout celou obrazovku sám, aplikace ji proto zapne při prvním dotyku
+(nebo tlačítkem ⛶). Nejlepší je přidat si ji na plochu – pak se spouští rovnou přes celou obrazovku
+a funguje i bez internetu:
+- **Android (Chrome):** otevři odkaz → menu ⋮ → **Přidat na plochu / Instalovat aplikaci**.
+- **iPad (Safari):** otevři odkaz → tlačítko Sdílet → **Přidat na plochu**.
+
 ## Přidání písničky
 Písničky jsou v `pisnicky.js` – obsah za `window.PISNICKY =` je čistý JSON, popis polí je
 v komentáři na začátku souboru. Stačí zkopírovat jeden blok a upravit ho.

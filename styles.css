@@ -88,7 +88,7 @@ button { font-family: inherit; cursor: pointer; }
 .message {
   position: absolute; left: 50%; top: 35%; transform: translate(-50%, -50%);
   background: #fff; color: #333; border-radius: 28px; padding: 26px 40px; text-align: center;
-  box-shadow: 0 10px 40px #0008; z-index: 5; font-size: 22px; max-width: 90%;
+  box-shadow: 0 10px 40px #0008; z-index: 5; font-size: 22px; width: max-content; max-width: 90%;
 }
 .message.hidden { display: none; }
 .message h2 { margin: 0 0 8px; font-size: 40px; }
@@ -191,7 +191,7 @@ button { font-family: inherit; cursor: pointer; }
 @keyframes dance { from { transform: rotate(-10deg) translateY(0); } to { transform: rotate(10deg) translateY(-14px); } }
 .mascot.happy .eyes, .mascot.party .eyes { transform: scaleY(.35); transform-origin: 60px 62px; }
 .mascot-bubble {
-  position: absolute; left: 100%; top: 8px; margin-left: 6px; white-space: nowrap;
+  position: absolute; left: 100%; top: 8px; margin-left: 6px; width: max-content; max-width: 190px;
   background: #fff; color: #333; border-radius: 16px; padding: 8px 14px; font-size: 18px; font-weight: bold;
   box-shadow: 0 4px 12px #0005; animation: pop .35s;
 }
@@ -219,3 +219,46 @@ body.kid .song-card { font-size: 26px; }
 }
 .lyric { left: 50%; right: auto; transform: translateX(-50%); max-width: 70%; background: #00000055; border-radius: 20px; padding: 4px 20px; }
 .lyric:empty { display: none; }
+
+/* ---------- CESTA S LIŠKOU ---------- */
+.view-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.view-tabs button { border: none; border-radius: 999px; padding: 10px 20px; font-size: 18px; font-weight: bold; background: #ffffff1f; color: #fff; }
+.view-tabs button.sel { background: #ffd84d; color: #333; }
+.path-map { position: relative; width: min(1000px, 100%); flex: 0 0 auto; }
+.path-map svg { display: block; }
+.path-map > svg { position: absolute; inset: 0; }
+.path-map path.road, .path-map path.road-dash, .path-map path.road-done { fill: none; stroke-linecap: round; }
+.path-map .road { stroke: #ffffff26; stroke-width: 26; }
+.path-map .road-dash { stroke: #ffffff55; stroke-width: 3; stroke-dasharray: 2 14; }
+.path-map .road-done { stroke: #ffd84d; stroke-width: 10; opacity: .8; }
+.node { position: absolute; transform: translate(-50%, -36px); background: none; border: none; color: #fff; padding: 0; display: flex; flex-direction: column; align-items: center; }
+.node .dot {
+  width: 72px; height: 72px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 30px; font-weight: bold; color: #333; border: 5px solid #fff; box-shadow: 0 6px 0 #0005; transition: transform .1s;
+}
+.node:active .dot { transform: translateY(4px); }
+.node.lvl-0, .node.lvl-1, .node.lvl-2, .node.lvl-3 { background: none; }
+.node.lvl-0 .dot { background: #8fd0ff; } .node.lvl-1 .dot { background: #7fe0a8; }
+.node.lvl-2 .dot { background: #ffc36b; } .node.lvl-3 .dot { background: #ff8fa3; }
+.node.done .dot { border-color: #ffd84d; }
+.node.locked .dot { filter: grayscale(.7) brightness(.6); border-color: #ffffff66; }
+.node.locked .node-name { opacity: .55; }
+.node.cur .dot { animation: nodePulse 1.2s infinite; }
+@keyframes nodePulse { 50% { box-shadow: 0 6px 0 #0005, 0 0 0 10px #ffd84d66; transform: scale(1.06); } }
+.node-stars { font-size: 14px; height: 16px; line-height: 16px; margin-top: 4px; }
+.node-name { font-size: 15px; font-weight: bold; line-height: 1.15; text-shadow: 0 2px 3px #000a; }
+.path-fox { position: absolute; width: 66px; transform: translate(-50%, -98px); pointer-events: none; z-index: 2; filter: drop-shadow(0 5px 5px #0007); }
+.path-fox.walk { transition: left 1.6s ease-in-out, top 1.6s ease-in-out; }
+.path-fox svg { width: 100%; animation: bob 1.2s ease-in-out infinite; }
+body.kid .node-name { font-size: 17px; }
+body.kid .parts.always { display: flex !important; }
+
+/* ---------- VYZKOUŠEJ KLÁVESY ---------- */
+.key.white.test-ok { box-shadow: inset 0 60px 0 -10px #2ecc71aa; }
+.key.white.test-oct { box-shadow: inset 0 60px 0 -10px #ffd84dcc; }
+.key.white.test-bad { box-shadow: inset 0 60px 0 -10px #ff7676cc; }
+.key.black.test-ok { border-color: #2ecc71; } .key.black.test-oct { border-color: #ffd84d; } .key.black.test-bad { border-color: #ff7676; }
+.test-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 720px; }
+.test-chips span { border-radius: 999px; padding: 3px 11px; font-size: 16px; font-weight: bold; background: #c9f5d9; }
+.test-chips .oct { background: #ffeeb0; } .test-chips .bad { background: #ffd0d0; }
+.test-advice { text-align: left; font-size: 18px; margin: 14px auto 0; max-width: 640px; padding-left: 22px; }

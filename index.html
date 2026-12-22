@@ -25,6 +25,11 @@
       <div id="themePick" class="theme-pick"></div>
       <label class="kid-toggle"><input type="checkbox" id="kidMenu"> 👶 Jednoduchý pohled</label>
     </div>
+    <div class="view-tabs">
+      <button data-view="cesta">🗺️ Cesta s liškou</button>
+      <button data-view="seznam">📋 Všechny písničky</button>
+    </div>
+    <div id="pathMap" class="path-map"></div>
     <div id="songList"></div>
     <div class="menu-bottom">
       <button id="albumBtn" class="big-btn">📒 Moje nálepky</button>
@@ -32,6 +37,7 @@
       <button id="freePlayBtn" class="big-btn secondary">🎵 Volné hraní</button>
       <button id="earGuessBtn" class="big-btn secondary">🎧 Poznej tón</button>
       <button id="earEchoBtn" class="big-btn secondary">🦜 Zopakuj po mně</button>
+      <button id="testBtn" class="big-btn secondary">🎹 Vyzkoušej klávesy</button>
       <label class="big-btn secondary file-btn" title="Načíst další písničky ze souboru .json">
         📂 Přidat písničky (.json)
         <input type="file" id="fileInput" accept=".json,application/json" hidden>
@@ -78,6 +84,7 @@
       <label><input type="checkbox" id="ignoreOctave" checked> Nezáleží na oktávě</label>
       <label><input type="checkbox" id="keySound" checked> Zvuk virtuální klaviatury</label>
       <label><input type="checkbox" id="showFingers" checked> Ukazovat prsty</label>
+      <label><input type="checkbox" id="autoDrill" checked> Procvičovat těžká místa</label>
       <label><input type="checkbox" id="kidMode"> 👶 Jednoduchý pohled</label>
       <label><input type="checkbox" id="showMascot" checked> 🦊 Liška</label>
       <label><input type="checkbox" id="voicePraise" checked> Hlasová pochvala</label>

@@ -5,7 +5,7 @@ Lokální webová aplikace pro výuku hry na keyboard. Funguje bez internetu.
 ## Spuštění
 1. Stáhni celou složku `keyboard-app` (soubory musí být spolu). Online verze s mikrofonem: https://undycz.github.io/Hrani-na-keyboardu/
 2. Otevři `index.html` v Chrome nebo Edge (dvojklik).
-3. Vyber písničku → **🎤 Zapnout mikrofon** → povol mikrofon → **▶ Hrát**.
+3. Ťukni na písničku s liškou → **🎤 Zapnout mikrofon** → povol mikrofon → **▶ Hrát**.
 
 Tip: keyboard postav blízko počítače a ztlum ostatní zvuky. Když mikrofon reaguje moc / málo,
 otevři ⚙ a posuň **Citlivost mikrofonu** (zelený proužek má při hraní přeskočit žlutou čárku).
@@ -29,6 +29,11 @@ otevři ⚙ a posuň **Citlivost mikrofonu** (zelený proužek má při hraní p
 - **Prstoklad**: na padajících notách a na klávese je číslo prstu (1 = palec … 5 = malíček), na začátku nápověda, kam položit palec.
   Dopočítává se automaticky, nebo ho zapiš k notě jako `"prst": 3`.
 - **Učení po kouscích**: písnička se sama rozdělí podle řádků textu; po dohrání kousku jde tlačítkem na další, nakonec celá.
+- **🐢 Procvičování těžkých míst** (v ⚙, zapnuto): když se v pár notách za sebou nahromadí tři chyby, písnička se zastaví,
+  místo se zahraje pomalu, pak o něco rychleji, a pokračuje se od jeho začátku. Chyby z procvičeného místa se odpouštějí.
+- **🗺️ Cesta s liškou** (úvodní obrazovka): písničky jsou za sebou od nejlehčí, dohraná odemkne další. Pod **📋 Všechny písničky** jsou přístupné všechny.
+- **🎹 Vyzkoušej klávesy** (v menu): projde klávesy jednu po druhé, ukáže, jaký tón mikrofon slyšel a za jak dlouho ho poznal,
+  a poradí (třeba když je na keyboardu zapnuté Transpose). Výsledek jde zkopírovat.
 - **Nálepky a série**: za každou dohranou celou písničku nálepka do alba (📒 v menu), za 3 hvězdy zlatá navíc. V menu se ukazuje, kolik dní v řadě se hraje.
 - **Hlasová pochvala**: v ⚙ „🎙 Nahrát pochvalu“ (až 5 nahrávek, přehrávají se náhodně každých 8 správných tónů a na konci).
   Bez nahrávky použije český hlas prohlížeče, pokud ho zařízení má.

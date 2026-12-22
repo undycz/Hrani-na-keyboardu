@@ -123,12 +123,12 @@
     showFingers: $('showFingers'), voicePraise: $('voicePraise'), recordBtn: $('recordBtn'),
     clearRecBtn: $('clearRecBtn'), recCount: $('recCount'), calibBtn: $('calibBtn'), parts: $('parts'),
     album: $('album'), albumBtn: $('albumBtn'), albumBackBtn: $('albumBackBtn'), albumGrid: $('albumGrid'),
-    albumCount: $('albumCount'), streak: $('streak'),
+    albumCount: $('albumCount'), streak: $('streak'), pathMap: $('pathMap'), testBtn: $('testBtn'), autoDrill: $('autoDrill'),
     earGuessBtn: $('earGuessBtn'), themePick: $('themePick'), kidMenu: $('kidMenu'), kidMode: $('kidMode'), showMascot: $('showMascot'), modeBtn: $('modeBtn'), metronome: $('metronome'), earEchoBtn: $('earEchoBtn'), replayBtn: $('replayBtn')
   };
 
   // ---------------------------------------------------------------- nastavení
-  const settings = Object.assign({ wait: true, ignoreOctave: true, keySound: true, tempo: 70, sens: 55, showFingers: true, voicePraise: true, calibrated: false, metronome: true, theme: 'noc', kid: false, mascot: true }, store.get('settings', {}));
+  const settings = Object.assign({ wait: true, ignoreOctave: true, keySound: true, tempo: 70, sens: 55, showFingers: true, voicePraise: true, calibrated: false, metronome: true, theme: 'noc', kid: false, mascot: true, autoDrill: true, view: 'cesta' }, store.get('settings', {}));
   el.waitMode.checked = settings.wait;
   el.ignoreOctave.checked = settings.ignoreOctave;
   el.keySound.checked = settings.keySound;
@@ -136,6 +136,7 @@
   el.metronome.checked = settings.metronome;
   el.kidMode.checked = el.kidMenu.checked = settings.kid;
   el.showMascot.checked = settings.mascot;
+  el.autoDrill.checked = settings.autoDrill;
   el.voicePraise.checked = settings.voicePraise;
   el.tempoSlider.value = settings.tempo;
   el.tempoVal.textContent = settings.tempo + ' %';
@@ -148,6 +149,7 @@
     settings.metronome = el.metronome.checked;
     settings.kid = el.kidMode.checked;
     settings.mascot = el.showMascot.checked;
+    settings.autoDrill = el.autoDrill.checked;
     applyLook();
     updateModeBtn();
     settings.voicePraise = el.voicePraise.checked;
@@ -387,7 +389,7 @@
   const game = {
     song: null, notes: [], beat: 0, cur: 0, playing: false, waiting: false,
     score: 0, combo: 0, mistakes: 0, free: false, demo: false, demoIdx: 0, finished: false, lastTs: 0,
-    parts: [], part: -1, partsDone: new Set(), sinceVoice: 0
+    parts: [], part: -1, partsDone: new Set(), sinceVoice: 0, drill: null, drills: 0
   };
 
   function openSong(song) {
@@ -403,6 +405,15 @@
   }
 
   function renderParts() {
+    el.parts.classList.toggle('always', !!game.drill || game.ear === 'test');
+    if (game.ear === 'test') {
+      el.parts.innerHTML = test.run ? '<button class="chip" data-testskip>⏭ Přeskočit klávesu</button><button class="chip" data-testend>■ Ukončit zkoušku</button>' : '';
+      return;
+    }
+    if (game.drill) {
+      el.parts.innerHTML = `<span>🐢 Procvičujeme těžké místo (${game.drill.round + 1}. pokus)</span><button class="chip" data-drillskip>⏭ Zpátky do písničky</button>`;
+      return;
+    }
     if (game.free || !game.song || game.parts.length < 2) { el.parts.innerHTML = ''; return; }
     let h = '<span>Učit se po kouscích:</span>';
     game.parts.forEach((p, i) => {
@@ -412,6 +423,9 @@
     el.parts.innerHTML = h;
   }
   el.parts.addEventListener('click', e => {
+    if (e.target.closest('[data-drillskip]')) { if (game.drill) endDrill(false); return; }
+    if (e.target.closest('[data-testskip]')) { testResult([]); return; }
+    if (e.target.closest('[data-testend]')) { testDone(); return; }
     const b = e.target.closest('[data-part]');
     if (!b) return;
     selectPart(+b.dataset.part);
@@ -444,6 +458,7 @@
   function resetGame() {
     clearHoldKeys();
     lastTickBeat = null;
+    game.drill = null; game.drills = 0;
     if (game.song) {
       let notes = prepareSong(game.song);
       if (game.part >= 0 && game.parts[game.part]) {
@@ -507,6 +522,7 @@
 
   // ---------------------------------------------------------------- vyhodnocení zahraného tónu
   function onPlayedNote(midi) {
+    if (game.ear === 'test') return;   // zkouška si tóny z mikrofonu hlídá sama
     if (game.ear) { earNote(midi); return; }
     if (game.free) { freePlayFx(midi); return; }
     if (!game.playing || game.demo || game.cur >= game.notes.length) return;
@@ -519,6 +535,7 @@
         if (game.beat < target.start) game.beat = target.start;
         registerHit(target, 1);
       } else if (!match && game.beat >= target.start - EARLY_WINDOW) {
+        target.err = (target.err || 0) + 1;
         game.mistakes++; game.combo = 0; updateScore();
         flashKey(shown, 'wrong');
         Mascot.sad(Math.random() < 0.4 ? 'Skoro! Zkus to znovu 💪' : '');
@@ -528,6 +545,7 @@
       if (match && diff <= HIT_WINDOW) {
         registerHit(target, diff < 0.25 ? 1 : 0.6);
       } else if (diff <= HIT_WINDOW) {
+        target.err = (target.err || 0) + 1;
         game.mistakes++; game.combo = 0; updateScore();
         flashKey(shown, 'wrong');
         Mascot.sad(Math.random() < 0.4 ? 'Skoro! Zkus to znovu 💪' : '');
@@ -582,7 +600,7 @@
     const ratio = Math.min(1, (n.heldDur || 0) / n.dur);
     n.holdRatio = ratio;
     if (n.state !== 'hit') return;
-    const bonus = Math.round(ratio * 5);
+    const bonus = n.paid ? 0 : Math.round(ratio * 5);
     game.score += bonus;
     updateScore(bonus > 0);
     const c = keyCenter(foldIntoRange(n.midi));
@@ -615,18 +633,20 @@
   function registerHit(note, quality) {
     note.state = 'hit';
     game.combo++;
-    const pts = Math.round(10 * quality) + Math.min(game.combo - 1, 10);
+    // za opakované noty (procvičování) se body nepřičítají podruhé
+    const pts = note.paid ? 0 : Math.round(10 * quality) + Math.min(game.combo - 1, 10);
     game.score += pts;
     game.cur++;
     updateScore(true);
     flashKey(note.midi, 'correct', 300);
     const c = keyCenter(note.midi);
-    if (c) burst(c.x, c.y - 10, colorOf(note.midi), '+' + pts);
+    if (c) burst(c.x, c.y - 10, colorOf(note.midi), pts ? '+' + pts : '⭐');
     setTarget(game.cur < game.notes.length ? game.notes[game.cur].midi : null);
     updateLyric();
     if (game.combo > 0 && game.combo % 8 === 0 && game.cur < game.notes.length) praise();
     Mascot.happy();
     if (game.combo === 5 || game.combo === 10 || game.combo === 20) Mascot.say(['Super!', 'Paráda!', 'Jsi hvězda! ⭐'][Math.floor(Math.random() * 3)]);
+    maybeDrill(game.cur - 1);
   }
 
   function freePlayFx(midi) {
@@ -677,7 +697,7 @@
   }
 
   function update(dt) {
-    const bps = (game.song.tempo || 90) * (settings.tempo / 100) / 60;
+    const bps = (game.song.tempo || 90) * (settings.tempo / 100) / 60 * (game.drill ? game.drill.speed : 1);
     const adv = dt * bps;
     const notes = game.notes;
     const last = notes[notes.length - 1];
@@ -722,16 +742,107 @@
       }
       trackHolds(prevBeat);
       while (game.cur < notes.length && game.beat > notes[game.cur].start + HIT_WINDOW) {
-        notes[game.cur].state = 'miss';
+        const missed = game.cur;
+        notes[missed].state = 'miss';
+        notes[missed].err = (notes[missed].err || 0) + 1;
         game.combo = 0;
         game.cur++;
         updateScore();
         setTarget(game.cur < notes.length ? notes[game.cur].midi : null);
         updateLyric();
+        maybeDrill(missed);
+        if (game.notes !== notes) return;   // začalo procvičování
       }
     }
 
-    if (game.cur >= notes.length && game.beat > songEnd + 0.5) finishSong();
+    if (game.cur >= notes.length && game.beat > songEnd + 0.5) {
+      if (game.drill) drillRoundDone(); else finishSong();
+    }
+  }
+
+  // ---------------------------------------------------------------- procvičení těžkého místa
+  // Když se v několika notách za sebou nahromadí chyby, písnička se zastaví, místo se párkrát
+  // zahraje pomaleji a pak se pokračuje od jeho začátku.
+  const DRILL_ERRORS = 3;     // tolik chyb…
+  const DRILL_SPAN = 4;       // …v tolika posledních notách spustí procvičení
+  const DRILL_MAX = 3;        // nejvýš tolikrát za jednu písničku
+  const DRILL_ROUNDS = 4;     // po tolika kolech se pokračuje, i když to ještě nejde
+
+  function maybeDrill(i) {
+    if (!settings.autoDrill || game.drill || game.drills >= DRILL_MAX) return;
+    const from = Math.max(0, i - DRILL_SPAN + 1);
+    const recent = game.notes.slice(from, i + 1);
+    if (recent.reduce((s, n) => s + (n.err || 0), 0) < DRILL_ERRORS) return;
+    if (!game.notes.some(n => n.state === 'hit')) return;   // nikdo nehraje
+    let worst = from;
+    recent.forEach((n, k) => { if ((n.err || 0) > (game.notes[worst].err || 0)) worst = from + k; });
+    if (game.notes[worst].drilled) return;
+    startDrill(worst);
+  }
+
+  function startDrill(worst) {
+    const notes = game.notes;
+    const [pa, pb] = splitParts(notes).find(([a, b]) => worst >= a && worst < b);
+    const from = Math.max(pa, worst - 3);
+    const to = Math.min(pb, Math.max(worst + 3, from + 4));
+    game.drills++;
+    game.drill = { notes, from, to, round: 0, good: 0, speed: 0.6, mistakes: game.mistakes, combo: game.combo };
+    Mascot.say('Tohle místo si spolu procvičíme 🐢', 4000);
+    drillRound();
+  }
+
+  function drillRound() {
+    const d = game.drill;
+    const t0 = d.notes[d.from].start;
+    game.notes = d.notes.slice(d.from, d.to).map(n => ({
+      midi: n.midi, start: n.start - t0, dur: n.dur, text: n.text, finger: n.finger, state: 'pending', paid: true
+    }));
+    startFrom(0);
+    renderParts();
+  }
+
+  /** nastaví hraní těsně před danou notu */
+  function startFrom(i) {
+    clearHoldKeys();
+    game.cur = i;
+    game.beat = game.notes[i].start - 2.5;
+    game.waiting = false;
+    setTarget(game.notes[i].midi);
+    updateLyric();
+  }
+
+  function drillRoundDone() {
+    const d = game.drill;
+    const errors = game.notes.reduce((s, n) => s + (n.err || 0), 0);
+    const good = errors <= 1;
+    d.round++;
+    if (good) d.good++;
+    if (d.good >= 2 || d.round >= DRILL_ROUNDS) { endDrill(d.good > 0); return; }
+    d.speed = good ? 0.8 : 0.6;
+    if (good) { Mascot.happy(); Mascot.say('Výborně! Ještě jednou, trochu rychleji 🐇', 3500); }
+    else Mascot.say('Nevadí, zkusíme to ještě jednou pomalu 🐢', 3500);
+    drillRound();
+  }
+
+  function endDrill(good) {
+    const d = game.drill;
+    game.drill = null;
+    game.notes = d.notes;
+    game.combo = d.combo;
+    let forgiven = 0;
+    game.notes.forEach((n, i) => {
+      if (i < d.from) return;
+      if (i < d.to) { forgiven += n.err || 0; n.err = 0; n.drilled = true; }
+      n.paid = n.paid || n.state === 'hit';
+      n.state = 'pending'; n.segs = undefined; n.heldDur = 0;
+    });
+    // chyby z procvičeného místa se odpouštějí
+    game.mistakes = Math.max(0, d.mistakes - forgiven);
+    updateScore();
+    Mascot.happy();
+    Mascot.say(good ? 'Už to umíš! Jedeme dál 🎵' : 'Šikovně! Jedeme dál 🎵', 3500);
+    startFrom(d.from);
+    renderParts();
   }
 
   function finishSong() {
@@ -767,6 +878,15 @@
     const prev = best[game.song.id] || 0;
     const isRecord = game.score > prev;
     if (isRecord) { best[game.song.id] = game.score; store.set('best', best); }
+    const passed = settings.wait || stars >= 2;   // v rytmu písnička doběhne i bez hraní, proto aspoň 2 hvězdy
+    if (passed) {
+      const done = doneSongs();
+      done[game.song.id] = Math.max(done[game.song.id] || 0, stars);
+      store.set('done', done);
+    }
+    const onPath = settings.view === 'cesta';
+    const path = pathSongs();
+    game.nextSong = onPath && passed ? path[path.findIndex(s => s.id === game.song.id) + 1] : null;
     const got = awardStickers(stars === 3);
     const praiseTxt = ['Dobrá práce!', 'Výborně!', 'Jsi hvězda!'][stars - 1];
     showMessage(`<h2>${praiseTxt}</h2>
@@ -774,8 +894,10 @@
       <p>Body: <b>${game.score}</b>${isRecord ? ' 🏆 nový rekord!' : ''}<br>
       Trefené noty: ${hits} z ${n}</p>
       ${got.length ? `<p>Nová nálepka${got.length > 1 ? ' a zlatá navíc' : ''}!<br>${got.map(g => `<span class="sticker-new">${g}</span>`).join(' ')}</p>` : ''}
-      <button class="big-btn" data-again>↺ Znovu</button>
-      <button class="big-btn secondary" data-back>🎵 Jiná písnička</button>`);
+      ${onPath && !passed ? '<p>Ještě jednou a liška půjde dál!</p>' : ''}
+      ${game.nextSong ? `<button class="big-btn" data-nextsong>▶ Další: ${escapeHtml(game.nextSong.nazev || game.nextSong.id)}</button>` : ''}
+      <button class="big-btn${game.nextSong ? ' secondary' : ''}" data-again>↺ Znovu</button>
+      <button class="big-btn secondary" data-back>${onPath ? '🗺️ Na cestu' : '🎵 Jiná písnička'}</button>`);
   }
 
   // ---------------------------------------------------------------- nálepky a série dní
@@ -1172,6 +1294,10 @@
   el.message.addEventListener('click', e => {
     if (e.target.closest('[data-again]')) { resetGame(); togglePlay(); }
     else if (e.target.closest('[data-back]')) goMenu();
+    else if (e.target.closest('[data-nextsong]')) openSong(game.nextSong);
+    else if (e.target.closest('[data-teststart]')) startTest(e.target.closest('[data-teststart]').dataset.teststart);
+    else if (e.target.closest('[data-testagain]')) startTest(test.kind);
+    else if (e.target.closest('[data-testcopy]')) copyTestReport();
     else if (e.target.closest('[data-close]')) hideMessage();
     else if (e.target.closest('[data-calib]')) calibrate();
     else if (e.target.closest('[data-playrec]')) { const r = store.get('recordings', []); if (r.length) new Audio(r[r.length - 1]).play(); }
@@ -1195,19 +1321,123 @@
   function goMenu() {
     game.playing = false; game.demo = false; game.ear = null; ear.target = [];
     setPool([]);
+    test.run = false;
+    clearTestKeys();
     setTarget(null);
-    renderMenu();
     switchScreen('menu');
+    renderMenu();
   }
+
+  // ---------------------------------------------------------------- cesta s liškou
+  const levelOf = s => Math.min(3, Math.max(0, s.obtiznost === undefined ? 1 : +s.obtiznost || 0));
+  /** písničky v pořadí na cestě: od nejlehčích */
+  function pathSongs() {
+    const songs = allSongs();
+    return [0, 1, 2, 3].flatMap(lv => songs.filter(s => levelOf(s) === lv));
+  }
+  /** zvládnuté písničky { id: počet hvězd } */
+  function doneSongs() {
+    let done = store.get('done', null);
+    if (!done) {
+      // písničky dohrané ještě před zavedením cesty (hvězdy se tehdy neukládaly)
+      done = {};
+      Object.keys(store.get('best', {})).forEach(id => { done[id] = 0; });
+      store.set('done', done);
+    }
+    return done;
+  }
+  /** první nezvládnutá písnička; když jsou hotové všechny, poslední */
+  function currentPathIndex(list, done) {
+    const i = list.findIndex(s => done[s.id] === undefined);
+    return i < 0 ? list.length - 1 : i;
+  }
+
+  function renderPath() {
+    const box = el.pathMap;
+    const W = box.clientWidth;
+    if (!W) return;
+    const list = pathSongs();
+    const done = doneSongs();
+    const cur = currentPathIndex(list, done);
+    const cols = Math.max(3, Math.min(7, Math.floor(W / 140)));
+    const cw = W / cols, rh = 158, top = 74;
+    // cesta se klikatí: jeden řádek zleva doprava, další zpátky
+    const pos = list.map((s, i) => {
+      const row = Math.floor(i / cols), k = i % cols;
+      const col = row % 2 ? cols - 1 - k : k;
+      return { x: (col + 0.5) * cw, y: top + row * rh + (k % 2 ? 16 : 0) };
+    });
+    const line = pts => pts.map((p, i) => {
+      if (!i) return `M${p.x} ${p.y}`;
+      const q = pts[i - 1];
+      if (Math.abs(p.x - q.x) < 1) {   // zatáčka na další řádek
+        const side = p.x > W / 2 ? 1 : -1, dx = side * cw * 0.42;
+        return `C${q.x + dx} ${q.y + 20} ${p.x + dx} ${p.y - 20} ${p.x} ${p.y}`;
+      }
+      const mx = (p.x + q.x) / 2;
+      return `C${mx} ${q.y} ${mx} ${p.y} ${p.x} ${p.y}`;
+    }).join(' ');
+    const H = pos[pos.length - 1].y + 100;
+    box.style.height = H + 'px';
+    box.innerHTML = `<svg width="${W}" height="${H}" aria-hidden="true">
+        <path class="road" d="${line(pos)}"/><path class="road-dash" d="${line(pos)}"/>
+        <path class="road-done" d="${line(pos.slice(0, cur + 1))}"/></svg>` +
+      list.map((s, i) => {
+        const isDone = done[s.id] !== undefined;
+        const open = isDone || i <= cur;
+        const stars = done[s.id] || 0;
+        const face = isDone ? '✓' : open ? '▶' : '🔒';
+        return `<button class="node lvl-${levelOf(s)}${isDone ? ' done' : ''}${i === cur ? ' cur' : ''}${open ? '' : ' locked'}"
+          data-node="${i}" style="left:${pos[i].x}px;top:${pos[i].y}px;width:${cw - 8}px">
+          <span class="dot">${face}</span>
+          <span class="node-stars">${stars ? '⭐'.repeat(stars) : ''}</span>
+          <span class="node-name">${escapeHtml(s.nazev || s.id)}</span></button>`;
+      }).join('') + `<div class="path-fox">${Vzhled.FOX_SVG}</div>`;
+
+    // liška dojde z místa, kde stála naposledy, na aktuální písničku
+    const fox = box.querySelector('.path-fox');
+    const place = p => { fox.style.left = p.x + 'px'; fox.style.top = p.y + 'px'; };
+    const was = list.findIndex(s => s.id === store.get('foxAt', null));
+    place(pos[was < 0 ? cur : was]);
+    if (was >= 0 && was !== cur) {
+      void fox.offsetWidth;
+      fox.classList.add('walk');
+      setTimeout(() => place(pos[cur]), 500);
+    }
+    store.set('foxAt', list[cur].id);
+  }
+  el.pathMap.addEventListener('click', e => {
+    const b = e.target.closest('[data-node]');
+    if (!b) return;
+    const list = pathSongs();
+    if (b.classList.contains('locked')) {
+      const cur = list[currentPathIndex(list, doneSongs())];
+      alertSimple(`🔒 Nejdřív zahraj: ${cur.nazev}`);
+      return;
+    }
+    getAudio();
+    openSong(list[+b.dataset.node]);
+  });
+  document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
+    settings.view = b.dataset.view;
+    store.set('settings', settings);
+    renderMenu();
+  }));
+  window.addEventListener('resize', () => { if (el.menu.classList.contains('active') && settings.view === 'cesta') renderPath(); });
 
   function renderMenu() {
     renderStreak();
+    const asPath = settings.view === 'cesta';
+    document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('sel', b.dataset.view === settings.view));
+    el.pathMap.style.display = asPath ? '' : 'none';
+    el.songList.style.display = asPath ? 'none' : '';
+    if (asPath) { renderPath(); return; }
     const songs = allSongs();
     const best = store.get('best', {});
     const levels = { 0: 'Úplný začátek – cvičení a stupnice', 1: 'Lehké', 2: 'Střední', 3: 'Těžší' };
     el.songList.innerHTML = '';
     [0, 1, 2, 3].forEach(lv => {
-      const list = songs.filter(s => (Math.min(3, Math.max(0, s.obtiznost === undefined ? 1 : +s.obtiznost || 0))) === lv);
+      const list = songs.filter(s => levelOf(s) === lv);
       if (!list.length) return;
       const g = document.createElement('div');
       g.className = 'level-group';
@@ -1376,6 +1606,179 @@
   el.earGuessBtn.addEventListener('click', () => { getAudio(); openEar('guess'); });
   el.earEchoBtn.addEventListener('click', () => { getAudio(); openEar('echo'); });
 
+  // ---------------------------------------------------------------- vyzkoušej klávesy
+  // Projde klávesy jednu po druhé a zapíše, jaký tón mikrofon slyšel a za jak dlouho ho poznal.
+  const TEST_HINT_MS = 8000;     // po takové době ticha poradí
+  const TEST_COLLECT_MS = 900;   // tak dlouho po rozpoznání se ještě sleduje, jestli tón nepřeskočí
+  const test = { run: false, keys: [], i: 0, results: [], phase: 'release', phaseAt: 0, heard: [], loudAt: 0, retried: false, hinted: false };
+  const fullName = m => noteName(m) + octaveOf(m);
+
+  function clearTestKeys() {
+    Object.values(keyEls).forEach(k => k.classList.remove('test-ok', 'test-oct', 'test-bad'));
+  }
+  function openTest() {
+    game.free = true; game.song = null; game.notes = [];
+    game.ear = 'test';
+    test.run = false;
+    clearTestKeys();
+    el.songTitle.textContent = '🎹 Vyzkoušej klávesy';
+    switchScreen('game');
+    resetGame();
+    el.replayBtn.style.display = 'none';
+    el.lyric.innerHTML = '';
+    showMessage(`<h2>🎹 Vyzkoušej klávesy</h2>
+      <p>Budeš hrát jednu klávesu po druhé na svém keyboardu<br>a já ukážu, co slyším. Začíná se prostředním C.</p>
+      <button class="big-btn" data-teststart="white">▶ Bílé klávesy (15)</button>
+      <button class="big-btn secondary" data-teststart="all">I s černými (25)</button>`);
+  }
+  async function startTest(kind) {
+    hideMessage();
+    clearTestKeys();
+    // bez nastavené citlivosti se tady nejdřív otevře nastavení mikrofonu a zkouška počká, až se zavře
+    if (!await startMic(false) || game.ear !== 'test') return;
+    test.keys = [];
+    for (let m = LOW; m <= HIGH; m++) if (kind === 'all' || isWhite(m)) test.keys.push(m);
+    test.kind = kind;
+    test.i = 0;
+    test.results = [];
+    test.run = true;
+    renderParts();
+    testNext(false);
+  }
+  function testPhase(p) { test.phase = p; test.phaseAt = performance.now(); }
+  function testNext(retry) {
+    test.heard = [];
+    test.loudAt = 0;
+    test.retried = retry;
+    test.hinted = false;
+    if (test.i >= test.keys.length) { testDone(); return; }
+    setTarget(test.keys[test.i], 0);
+    testPhase('release');
+    if (!retry) earSay(`Zahraj ${noteName(test.keys[test.i])} (${test.i + 1} z ${test.keys.length})`);
+  }
+  function testResult(heard) {
+    const target = test.keys[test.i];
+    const r = { midi: target, heard: null, diff: null, ms: null, jumps: [] };
+    if (heard.length) {
+      r.heard = heard[0].midi;
+      r.diff = r.heard - target;
+      r.ms = heard[0].ms;
+      r.jumps = [...new Set(heard.slice(1).map(h => h.midi).filter(m => m !== r.heard))];
+    }
+    test.results.push(r);
+    const k = keyEls[target].classList;
+    k.add(r.diff === 0 && !r.jumps.length ? 'test-ok' : r.diff !== null && r.diff % 12 === 0 ? 'test-oct' : 'test-bad');
+    test.i++;
+    testNext(false);
+  }
+  function testEvaluate() {
+    const target = test.keys[test.i];
+    const diff = test.heard[0].midi - target;
+    const prev = test.results[test.results.length - 1];
+    // jiný tón = nejspíš překlep, zkusí se znovu (ne když je posunutý celý keyboard)
+    if (diff % 12 !== 0 && !test.retried && !(prev && prev.diff === diff)) {
+      const heard = noteName(test.heard[0].midi);
+      testNext(true);
+      earSay(`Slyším ${heard}. Zkus ještě jednou ${noteName(target)}`);
+      return;
+    }
+    testResult(test.heard);
+  }
+  const testActive = () => test.run && game.ear === 'test' && !calibrating && el.message.classList.contains('hidden');
+  // hlasitost chodí každý snímek, takže zároveň slouží jako hodiny zkoušky
+  detector.on('level', (rms, thr) => {
+    if (!testActive()) return;
+    const now = performance.now();
+    if (test.phase === 'release') {
+      // počká, až dozní předchozí klávesa (u dlouhého dozvuku nejdéle 2,5 s)
+      if ((detector.stableMidi === null && rms < thr) || now - test.phaseAt > 2500) testPhase('listen');
+    } else if (test.phase === 'listen') {
+      if (rms < thr) test.loudAt = 0;
+      else if (!test.loudAt) test.loudAt = now;
+      if (!test.hinted && now - test.phaseAt > TEST_HINT_MS) {
+        test.hinted = true;
+        earSay(test.loudAt ? 'Slyším zvuk, ale nepoznávám tón. Zkus klávesu znovu.' : `Zatím nic neslyším. Zahraj ${noteName(test.keys[test.i])} hlasitěji nebo blíž.`);
+      }
+    } else if (now - test.phaseAt > TEST_COLLECT_MS) testEvaluate();
+  });
+  detector.on('onset', m => {
+    const now = performance.now();
+    if (!testActive() || now < suppressMicUntil || test.phase === 'release') return;
+    test.heard.push({ midi: m, ms: test.loudAt ? Math.round(now - test.loudAt) : null });
+    if (test.phase === 'listen') { testPhase('collect'); earSay(`Slyším ${noteName(m)}`); }
+  });
+
+  function testSummary() {
+    const rs = test.results;
+    const heard = rs.filter(r => r.heard !== null);
+    const times = heard.map(r => r.ms).filter(x => x !== null).sort((a, b) => a - b);
+    const sum = {
+      total: rs.length,
+      ok: rs.filter(r => r.diff !== null && r.diff % 12 === 0 && !r.jumps.length).length,
+      silent: rs.filter(r => r.heard === null),
+      jumps: rs.filter(r => r.jumps.length),
+      wrong: heard.filter(r => r.diff % 12 !== 0),
+      median: times.length ? times[Math.floor(times.length / 2)] : null,
+      shift: 0
+    };
+    // stejný posun u většiny kláves = tak je nastavený keyboard, ne chyba mikrofonu
+    const count = {};
+    heard.forEach(r => { count[r.diff] = (count[r.diff] || 0) + 1; });
+    const top = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+    if (top !== undefined && +top !== 0 && heard.length >= 4 && count[top] >= heard.length * 0.7) sum.shift = +top;
+    return sum;
+  }
+  function testAdvice(s) {
+    const a = [];
+    const names = l => l.map(r => fullName(r.midi)).join(', ');
+    if (s.shift && s.shift % 12 !== 0) a.push(`Všechno zní posunuté o ${Math.abs(s.shift)} ${Math.abs(s.shift) === 1 ? 'půltón' : Math.abs(s.shift) < 5 ? 'půltóny' : 'půltónů'} ${s.shift > 0 ? 'výš' : 'níž'}. Na keyboardu je nejspíš zapnuté Transpose, vypni ho.`);
+    else if (s.shift) a.push(`Keyboard hraje o ${Math.abs(s.shift) / 12 === 1 ? 'oktávu' : Math.abs(s.shift) / 12 + ' oktávy'} ${s.shift > 0 ? 'výš' : 'níž'}. Při hraní to nevadí, když je v ⚙ zapnuté „Nezáleží na oktávě“.`);
+    else if (s.wrong.length) a.push(`Jiný tón jsem slyšel u: ${names(s.wrong)}.`);
+    if (s.silent.length) a.push(`Přeskočené nebo neslyšené: ${names(s.silent)}. Zkus víc hlasitosti nebo dát zařízení blíž.`);
+    if (s.jumps.length) a.push(`Tón přeskakoval u: ${names(s.jumps)}. Pomáhá obyčejný zvuk klavíru bez doprovodu a ozvěny.`);
+    if (s.median !== null && s.median > 250) a.push('Rozpoznání je pomalejší. Pomáhá zvuk s rychlým začátkem, třeba klavír místo smyčců.');
+    if (!a.length) a.push('Všechno sedí, můžete hrát! 🎉');
+    return a;
+  }
+  function testDone() {
+    test.run = false;
+    setTarget(null);
+    renderParts();
+    el.lyric.innerHTML = '';
+    if (!test.results.length) { openTest(); return; }
+    const s = testSummary();
+    const okAll = s.ok === s.total;
+    if (okAll) { confetti(); Mascot.party('Slyším všechno! 🎉'); }
+    showMessage(`<h2>${okAll ? '✅' : '🎹'} Poznal jsem ${s.ok} z ${s.total}</h2>
+      ${s.median !== null ? `<p>Tón poznám obvykle za <b>${s.median} ms</b> od chvíle, kdy zazní.</p>` : ''}
+      <div class="test-chips">${test.results.map(r => {
+        const cls = r.heard === null || r.diff % 12 !== 0 ? 'bad' : r.diff !== 0 || r.jumps.length ? 'oct' : 'ok';
+        return `<span class="${cls}">${fullName(r.midi)}${r.heard === null ? ' –' : r.diff === 0 ? ' ✓' : ' → ' + fullName(r.heard)}${r.jumps.length ? ' ↯' : ''}</span>`;
+      }).join('')}</div>
+      <ul class="test-advice">${testAdvice(s).map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul>
+      <button class="big-btn" data-testagain>↺ Znovu</button>
+      <button class="big-btn secondary" data-testcopy>📋 Zkopírovat výsledek</button>
+      <button class="big-btn secondary" data-back>⬅ Zpět</button>`);
+  }
+  function testReport() {
+    const s = testSummary();
+    return [`Zkouška kláves: správně ${s.ok} z ${s.total}, obvyklá doba rozpoznání ${s.median === null ? '?' : s.median + ' ms'}, citlivost ${settings.sens}, vzorkování ${audioCtx ? audioCtx.sampleRate : '?'} Hz`]
+      .concat(test.results.map(r => `${fullName(r.midi)}: ${r.heard === null ? 'nic' : fullName(r.heard)}${r.ms !== null ? `, ${r.ms} ms` : ''}${r.jumps.length ? ', přeskočil na ' + r.jumps.map(fullName).join(' ') : ''}`))
+      .join('\n');
+  }
+  async function copyTestReport() {
+    const text = testReport();
+    try { await navigator.clipboard.writeText(text); alertSimple('Zkopírováno 📋'); return; } catch (e) { /* starší prohlížeč nebo file:// */ }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    alertSimple(ok ? 'Zkopírováno 📋' : 'Kopírování tady nejde.');
+  }
+  el.testBtn.addEventListener('click', () => { getAudio(); openTest(); });
+
   // ---------------------------------------------------------------- celá obrazovka a instalace
   // Prohlížeč nedovolí zapnout celou obrazovku sám od sebe – zapne se při prvním dotyku.
   const fsEl = document.documentElement;
@@ -1437,7 +1840,7 @@
   updateModeBtn();
   renderMenu();
   requestAnimationFrame(tick);
-  window.__kb = { game, parseNote, onPlayedNote, detector, ear };
+  window.__kb = { game, parseNote, onPlayedNote, detector, ear, test, testReport };
 
   // pro testování z konzole
 })();

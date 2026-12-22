@@ -180,5 +180,5 @@
     show(on) { if (this.el) this.el.style.display = on ? '' : 'none'; }
   };
 
-  window.Vzhled = { THEMES, drawBackground, Mascot };
+  window.Vzhled = { FOX_SVG, THEMES, drawBackground, Mascot };
 })();
